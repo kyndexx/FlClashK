@@ -13,6 +13,7 @@ val localProperties = Properties().apply {
     }
 }
 
+val unsignedRelease = System.getenv("FLCLASHK_UNSIGNED_RELEASE") == "1"
 val releaseStoreFile = file("keystore.jks")
 val releaseStorePassword = localProperties.getProperty("storePassword")
 val releaseKeyAlias = localProperties.getProperty("keyAlias")
@@ -66,11 +67,13 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            } else {
-                signingConfig = signingConfigs.getByName("debug")
-                applicationIdSuffix = ".dev"
+            if (!unsignedRelease) {
+                if (hasReleaseSigning) {
+                    signingConfig = signingConfigs.getByName("release")
+                } else {
+                    signingConfig = signingConfigs.getByName("debug")
+                    applicationIdSuffix = ".dev"
+                }
             }
 
             proguardFiles(
