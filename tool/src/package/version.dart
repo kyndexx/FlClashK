@@ -24,7 +24,9 @@ String pubspecDescriptionOf(String root) {
 String checkReleaseTag(String tag) {
   if (!tag.startsWith('v') ||
       ReleaseVersion.tryParse(tag)?.isPublished != true) {
-    throw PackageError('tag $tag is neither vX.Y.Z nor vX.Y.Z-pre.N[+M]');
+    throw PackageError(
+      'tag $tag is neither vX.Y.Z, vX.Y.Z-pre.N[+M] nor vX.Y.Z-k.N',
+    );
   }
   return tag;
 }
@@ -79,5 +81,19 @@ Future<String?> _tagAtHead(String root) async {
     'v*',
     '--sort=-v:refname',
   ], workingDirectory: root);
-  return tags.isEmpty ? null : tags.split('\n').first.trim();
+  if (tags.isEmpty) return null;
+  final listed = [
+    for (final tag in tags.split('\n'))
+      if (tag.trim().isNotEmpty) tag.trim(),
+  ];
+  final kTags =
+      [
+        for (final tag in listed)
+          if (ReleaseVersion.tryParse(tag) case final version? when version.isK)
+            (tag: tag, version: version),
+      ]..sort((a, b) {
+        final order = b.version.kNumber!.compareTo(a.version.kNumber!);
+        return order != 0 ? order : b.version.compareTo(a.version);
+      });
+  return kTags.firstOrNull?.tag ?? listed.first;
 }

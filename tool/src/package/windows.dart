@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:fl_clash/common/release_asset.dart';
+import 'package:fl_clash/common/release_version.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
@@ -52,7 +53,9 @@ Map<String, String> innoVariables(
   return {
     'APP_ID': config['app_id'] as String,
     'APP_NAME': appName,
-    'APP_VERSION': context.pubspecVersion,
+    'APP_VERSION': ReleaseVersion.tryParse(context.version)?.isK == true
+        ? context.version
+        : context.pubspecVersion,
     'DISPLAY_NAME': config['display_name'] as String,
     'PUBLISHER_NAME': config['publisher'] as String,
     'PUBLISHER_URL': config['publisher_url'] as String,

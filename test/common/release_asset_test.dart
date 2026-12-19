@@ -76,6 +76,38 @@ void main() {
         setup('v0.9.5-pre.1'),
         'FlClashK-0.9.5-pre.1-windows-amd64-setup.exe',
       );
+      expect(setup('v0.9.6-k.1'), 'FlClashK-0.9.6-k.1-windows-amd64-setup.exe');
+      expect(
+        releaseChecksumsName(releaseVersionOfTag('v0.9.6-k.1')),
+        'FlClashK-0.9.6-k.1-SHA256SUMS',
+      );
+      expect(namesReleaseFiles('v0.9.6-k.1'), isTrue);
+    });
+
+    test('refuses malformed K versions in asset names', () {
+      for (final tag in [
+        'v0.9.6-k',
+        'v0.9.6-k.0',
+        'v0.9.6-k.01',
+        'v0.9.6-k.x',
+        'v0.9.6-k.-1',
+        'v0.9.6-k.1.2',
+        'v0.9.6-k.1+0',
+        'v0.9.6-k.1+2',
+        'v0.9.6-K.1',
+      ]) {
+        expect(namesReleaseFiles(tag), isFalse, reason: tag);
+        expect(
+          () => updateAssetName(tag, (
+            os: ReleaseOs.windows,
+            arch: ReleaseArch.amd64,
+            form: ReleaseForm.setup,
+            extension: 'exe',
+          )),
+          throwsArgumentError,
+          reason: tag,
+        );
+      }
     });
 
     test('names a nightly by commit date and short hash', () {

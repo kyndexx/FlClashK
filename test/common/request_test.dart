@@ -309,6 +309,23 @@ void main() {
       expect(release['body'], 'pre 1');
     });
 
+    test('pre prefers the highest K number over upstream tags', () async {
+      final request = requestAnswering({
+        api: () => json([
+          listed('v0.9.6'),
+          listed('v0.9.6-pre.5'),
+          listed('v0.9.6-k.9'),
+          listed('v0.9.7-k.3'),
+          listed('v0.9.6-k.10'),
+          listed('v1.0.0-k.1'),
+        ]),
+      });
+
+      final release = await request.newestRelease(UpdateChannel.pre);
+
+      expect(release['tag_name'], 'v0.9.6-k.10');
+    });
+
     test('pre answers a stable release newer than every prerelease', () async {
       final request = requestAnswering({
         api: () => json([listed('v1.3.0-pre.2'), listed('v1.3.0')]),
@@ -460,6 +477,245 @@ void main() {
         request.newestRelease(UpdateChannel.pre),
         throwsA(isA<DioException>()),
       );
+    });
+  });
+
+  group('checkForUpdate', () {
+    ResponseBody json(Object body, [int status = 200]) {
+      return ResponseBody.fromString(
+        jsonEncode(body),
+        status,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+
+    Request requestAnswering(Map<String, ResponseBody Function()> byUrl) {
+      return Request()..dio.httpClientAdapter = _UrlAdapter(byUrl);
+    }
+
+    Map<String, Object> listed(String tag, {bool? prerelease}) {
+      return {
+        'tag_name': tag,
+        'draft': false,
+        'prerelease': ?prerelease,
+        'assets': [
+          {'name': updateChecksumsName(tag)},
+        ],
+      };
+    }
+
+    const api = 'api.github.com/repos/$repository/releases';
+
+    test('stable refuses a K release unless GitHub marks it final', () async {
+      for (final flag in [true, null]) {
+        final request = requestAnswering({
+          '$api/latest': () =>
+              json({'tag_name': 'v0.9.6-k.1', 'prerelease': ?flag}),
+        });
+
+        expect(
+          await request.checkForUpdate(
+            UpdateChannel.stable,
+            installedVersion: '0.9.5',
+          ),
+          isNull,
+          reason: '$flag',
+        );
+      }
+    });
+
+    test('stable offers a final K release to older builds', () async {
+      final request = requestAnswering({
+        '$api/latest': () =>
+            json({'tag_name': 'v0.9.6-k.3', 'prerelease': false}),
+      });
+
+      for (final installed in ['0.9.5', '0.9.6-k.2']) {
+        final release = await request.checkForUpdate(
+          UpdateChannel.stable,
+          installedVersion: installed,
+        );
+
+        expect(release?['tag_name'], 'v0.9.6-k.3', reason: installed);
+      }
+    });
+
+    test('stable refuses an upstream prerelease even if allowed', () async {
+      final request = requestAnswering({
+        '$api/latest': () =>
+            json({'tag_name': 'v0.9.6-pre.1', 'prerelease': false}),
+      });
+
+      expect(
+        await request.checkForUpdate(
+          UpdateChannel.stable,
+          installedVersion: '0.9.5',
+        ),
+        isNull,
+      );
+    });
+
+    test('stable refuses a release GitHub flags as a prerelease', () async {
+      final request = requestAnswering({
+        '$api/latest': () => json({'tag_name': 'v0.9.6', 'prerelease': true}),
+      });
+
+      expect(
+        await request.checkForUpdate(
+          UpdateChannel.stable,
+          installedVersion: '0.9.5',
+        ),
+        isNull,
+      );
+    });
+
+    test('stable offers a newer stable release', () async {
+      final request = requestAnswering({
+        '$api/latest': () => json({'tag_name': 'v0.9.6'}),
+      });
+
+      expect(
+        await request.checkForUpdate(
+          UpdateChannel.stable,
+          installedVersion: '0.9.5',
+        ),
+        {'tag_name': 'v0.9.6'},
+      );
+    });
+
+    test('a K install refuses every upstream release', () async {
+      for (final candidate in ['v0.9.7', 'v1.0.0']) {
+        final stable = requestAnswering({
+          '$api/latest': () =>
+              json({'tag_name': candidate, 'prerelease': false}),
+        });
+        expect(
+          await stable.checkForUpdate(
+            UpdateChannel.stable,
+            installedVersion: '0.9.6-k.2',
+          ),
+          isNull,
+          reason: candidate,
+        );
+
+        final pre = requestAnswering({
+          api: () => json([listed(candidate, prerelease: false)]),
+        });
+        expect(
+          await pre.checkForUpdate(
+            UpdateChannel.pre,
+            installedVersion: '0.9.6-k.2',
+          ),
+          isNull,
+          reason: candidate,
+        );
+      }
+    });
+
+    test('pre follows the K number across upstream bases', () async {
+      final request = requestAnswering({
+        api: () => json([listed('v0.9.7-k.3'), listed('v0.9.6-k.2')]),
+      });
+
+      final release = await request.checkForUpdate(
+        UpdateChannel.pre,
+        installedVersion: '0.9.6-k.2',
+      );
+
+      expect(release?['tag_name'], 'v0.9.7-k.3');
+    });
+
+    test('pre refuses a higher base whose K number did not advance', () async {
+      for (final candidate in ['v0.9.7-k.2', 'v0.9.7-k.1', 'v1.0.0-k.1']) {
+        final request = requestAnswering({
+          api: () => json([listed(candidate)]),
+        });
+
+        expect(
+          await request.checkForUpdate(
+            UpdateChannel.pre,
+            installedVersion: '0.9.6-k.2',
+          ),
+          isNull,
+          reason: candidate,
+        );
+      }
+    });
+
+    test('pre offers k.10 over k.9', () async {
+      final request = requestAnswering({
+        api: () => json([listed('v0.9.6-k.9'), listed('v0.9.6-k.10')]),
+      });
+
+      final release = await request.checkForUpdate(
+        UpdateChannel.pre,
+        installedVersion: 'v0.9.6-k.9',
+      );
+
+      expect(release?['tag_name'], 'v0.9.6-k.10');
+    });
+
+    test('pre keeps an upstream release from overriding K', () async {
+      for (final candidate in ['v0.9.6', 'v0.9.6-pre.5']) {
+        final request = requestAnswering({
+          api: () => json([listed(candidate)]),
+        });
+
+        expect(
+          await request.checkForUpdate(
+            UpdateChannel.pre,
+            installedVersion: '0.9.6-k.2',
+          ),
+          isNull,
+          reason: candidate,
+        );
+      }
+    });
+
+    test('pre accepts a K release regardless of the GitHub flag', () async {
+      for (final flag in [true, false]) {
+        final request = requestAnswering({
+          api: () => json([listed('v0.9.6-k.1', prerelease: flag)]),
+        });
+
+        final release = await request.checkForUpdate(
+          UpdateChannel.pre,
+          installedVersion: '0.9.5',
+        );
+
+        expect(release?['tag_name'], 'v0.9.6-k.1', reason: '$flag');
+      }
+    });
+
+    test('pre keeps K ahead of upstream in the feed fallback', () async {
+      String entry(String tag) =>
+          '<entry><link rel="alternate" type="text/html" '
+          'href="https://github.com/$repository/releases/tag/'
+          '${Uri.encodeComponent(tag)}"/></entry>';
+      final feed = [
+        '<feed xmlns="http://www.w3.org/2005/Atom">',
+        entry('v0.9.6'),
+        entry('v0.9.6-pre.5'),
+        entry('v0.9.6-k.1'),
+        '</feed>',
+      ].join('\n');
+      final checksumUri = releaseAssetUri(
+        'v0.9.6-k.1',
+        updateChecksumsName('v0.9.6-k.1'),
+      );
+      final request = requestAnswering({
+        api: () => json({'message': 'rate limited'}, 403),
+        'github.com/$repository/releases.atom': () =>
+            ResponseBody.fromString(feed, 200),
+        '${checksumUri.host}${checksumUri.path}': () =>
+            ResponseBody.fromString('', 302),
+      });
+
+      final release = await request.newestRelease(UpdateChannel.pre);
+
+      expect(release['tag_name'], 'v0.9.6-k.1');
     });
   });
 

@@ -9,6 +9,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
     this.patch, {
     this.prerelease = const [],
     this.build = 0,
+    this.hasBuild = false,
   });
 
   final int major;
@@ -16,6 +17,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   final int patch;
   final List<String> prerelease;
   final int build;
+  final bool hasBuild;
 
   static final _pattern = RegExp(
     r'^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(\d+))?$',
@@ -30,17 +32,28 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
       int.parse(match[3]!),
       prerelease: match[4]?.split('.') ?? const [],
       build: match[5] == null ? 0 : int.parse(match[5]!),
+      hasBuild: match[5] != null,
     );
   }
+
+  /// K builds are `-k.N` with N a positive integer without leading zeros.
+  bool get isK =>
+      build == 0 &&
+      !hasBuild &&
+      prerelease.length == 2 &&
+      prerelease[0] == 'k' &&
+      _kNumber.hasMatch(prerelease[1]);
+
+  BigInt? get kNumber => isK ? BigInt.parse(prerelease[1]) : null;
 
   bool get isPrerelease => prerelease.isNotEmpty;
 
   /// The `-rs.N` tags of the Concord preview stay on GitHub, and semver ranks
   /// them above `-pre.N`, so only the forms the release workflow tags count.
   bool get isPublished => switch (prerelease) {
-    [] => build == 0,
+    [] => build == 0 && !hasBuild,
     ['pre', final number] => _numeric.hasMatch(number),
-    _ => false,
+    _ => isK,
   };
 
   @override
@@ -74,12 +87,13 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   @override
   String toString() {
     final pre = prerelease.isEmpty ? '' : '-${prerelease.join('.')}';
-    final rebuild = build == 0 ? '' : '+$build';
+    final rebuild = build == 0 && !hasBuild ? '' : '+$build';
     return 'v$major.$minor.$patch$pre$rebuild';
   }
 }
 
 final _numeric = RegExp(r'^\d+$');
+final _kNumber = RegExp(r'^[1-9]\d*$');
 
 int _compareIdentifier(String a, String b) {
   final numberA = _numeric.hasMatch(a) ? BigInt.parse(a) : null;
@@ -92,12 +106,38 @@ int _compareIdentifier(String a, String b) {
   };
 }
 
+/// Whether the updater should offer [candidate] over [installed].
+///
+/// K builds number themselves across upstream bases, so two K builds compare
+/// by K number alone and a K install accepts only a newer K build. Upstream
+/// versions keep SemVer precedence.
+bool releaseIsNewer(ReleaseVersion candidate, ReleaseVersion installed) {
+  final installedK = installed.kNumber;
+  if (installedK != null) {
+    final candidateK = candidate.kNumber;
+    return candidateK != null && candidateK > installedK;
+  }
+  return candidate > installed;
+}
+
+int _compareForUpdate(ReleaseVersion a, ReleaseVersion b) {
+  final aK = a.kNumber;
+  final bK = b.kNumber;
+  if (aK != null || bK != null) {
+    if (aK == null) return -1;
+    if (bK == null) return 1;
+    final order = aK.compareTo(bK);
+    if (order != 0) return order;
+  }
+  return a.compareTo(b);
+}
+
 List<String> releaseTagsNewestFirst(Iterable<String> tags) {
   final versions = [
     for (final tag in tags)
       if (ReleaseVersion.tryParse(tag) case final version?
           when version.isPublished)
         (tag: tag, version: version),
-  ]..sort((a, b) => b.version.compareTo(a.version));
+  ]..sort((a, b) => _compareForUpdate(b.version, a.version));
   return [for (final entry in versions) entry.tag];
 }

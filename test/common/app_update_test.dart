@@ -88,6 +88,16 @@ void main() {
     );
   });
 
+  test('asks for the files a K tag published', () {
+    final asset = selfUpdateAssetFor(Abi.windowsX64, replaceable: true)!;
+
+    expect(
+      updateAssetName('v0.9.6-k.1', asset),
+      'FlClashK-0.9.6-k.1-windows-amd64-setup.exe',
+    );
+    expect(updateChecksumsName('v0.9.6-k.1'), 'FlClashK-0.9.6-k.1-SHA256SUMS');
+  });
+
   test('a test runner outside an app bundle has nothing to replace', () {
     expect(selfUpdateAsset, isNull);
   });

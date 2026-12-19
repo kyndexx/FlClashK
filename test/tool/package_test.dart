@@ -22,13 +22,14 @@ PackageContext _context(
   ReleaseOs os, {
   ReleaseArch arch = ReleaseArch.amd64,
   String output = 'dist',
+  String version = '0.9.4-pre.2',
   bool androidDebug = false,
 }) {
   return PackageContext(
     root: Directory.current.path,
     os: os,
     arch: arch,
-    version: '0.9.4-pre.2',
+    version: version,
     channel: 'pre',
     commit: '394f5bb82a524db3838aa441a8a348d038666ad7',
     pubspecVersion: '0.9.4+2026111612',
@@ -270,7 +271,14 @@ hooks:
   });
 
   test('packages only a tag the release workflow publishes', () {
-    for (final tag in ['v0.9.6', 'v0.9.6-pre.1', 'v0.9.6-pre.1+2']) {
+    for (final tag in [
+      'v0.9.6',
+      'v0.9.6-pre.1',
+      'v0.9.6-pre.1+2',
+      'v0.9.6-k.1',
+      'v0.9.6-k.2',
+      'v0.9.6-k.10',
+    ]) {
       expect(checkReleaseTag(tag), tag);
     }
     for (final tag in [
@@ -279,9 +287,54 @@ hooks:
       '0.9.6',
       'v0.9.6+1',
       'v0.9.6-beta',
+      'v0.9.6-k',
+      'v0.9.6-k.0',
+      'v0.9.6-k.01',
+      'v0.9.6-k.x',
+      'v0.9.6-k.-1',
+      'v0.9.6-k.1.2',
+      'v0.9.6-k.1+0',
+      'v0.9.6-k.1+2',
+      'v0.9.6-K.1',
     ]) {
       expect(() => checkReleaseTag(tag), throwsA(isA<PackageError>()));
     }
+  });
+
+  test('resolves K tags at HEAD ahead of an upstream tag', () async {
+    final temp = await Directory.systemTemp.createTemp('package_tag');
+    addTearDown(() => temp.delete(recursive: true));
+    Future<void> git(List<String> arguments) async {
+      final result = await Process.run(
+        'git',
+        arguments,
+        workingDirectory: temp.path,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }
+
+    await git(['init', '--quiet', '--initial-branch=main']);
+    await git(['config', 'user.email', 'package-test@example.com']);
+    await git(['config', 'user.name', 'Package test']);
+    await git(['commit', '--allow-empty', '--quiet', '--message', 'init']);
+    await git(['tag', 'v0.9.6']);
+    await git(['tag', 'v0.9.6-k.1']);
+    await git(['tag', 'v0.9.6-k.2']);
+
+    final resolved = await resolveVersion(temp.path);
+
+    expect(resolved.tag, 'v0.9.6-k.2');
+    expect(resolved.version, '0.9.6-k.2');
+
+    await git(['tag', '--delete', 'v0.9.6-k.1', 'v0.9.6-k.2']);
+    final upstream = await resolveVersion(temp.path);
+
+    expect(upstream.tag, 'v0.9.6');
+    expect(upstream.version, '0.9.6');
+
+    final explicit = await resolveVersion(temp.path, tag: 'v0.9.6-k.1');
+    expect(explicit.tag, 'v0.9.6-k.1');
+    expect(explicit.version, '0.9.6-k.1');
   });
 
   test('plans every target under its release name', () {
@@ -379,6 +432,19 @@ hooks:
             .where((name) => !variables.containsKey(name)),
         isEmpty,
       );
+    });
+
+    test('shows a K candidate version in the Windows installer', () {
+      final context = _context(ReleaseOs.windows, version: '0.9.6-k.1');
+      final config = context.makeConfig('exe');
+      final variables = innoVariables(
+        context,
+        config,
+        sourceDir: 'stage',
+        outputBaseName: 'out',
+      );
+
+      expect(variables['APP_VERSION'], '0.9.6-k.1');
     });
   });
 
