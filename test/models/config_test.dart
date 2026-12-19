@@ -784,8 +784,9 @@ void main() {
     test('defaults match Clash patch defaults', () {
       const config = PatchClashConfig();
 
-      expect(defaultMixedPort, 17890);
-      expect(config.mixedPort, defaultMixedPort);
+      expect(defaultMixedPort, 7890);
+      expect(config.mixedPort, 7890);
+      expect(PatchClashConfig.fromJson({}).mixedPort, 7890);
       expect(config.allowLan, false);
       expect(config.mode, Mode.rule);
       expect(config.externalController, ExternalControllerStatus.close);
@@ -811,7 +812,7 @@ void main() {
 
     test('custom values survive round-trip', () {
       const config = PatchClashConfig(
-        mixedPort: 7890,
+        mixedPort: 17890,
         allowLan: true,
         mode: Mode.rule,
         logLevel: LogLevel.debug,
@@ -825,7 +826,7 @@ void main() {
         PatchClashConfig.fromJson,
       );
 
-      expect(restored.mixedPort, 7890);
+      expect(restored.mixedPort, 17890);
       expect(restored.allowLan, true);
       expect(restored.mode, Mode.rule);
       expect(restored.logLevel, LogLevel.debug);
@@ -889,6 +890,7 @@ void main() {
       expect(config.port, 0);
       expect(config.socksPort, 0);
       expect(unusableMixedPort({'mixed-port': 7899}), isNull);
+      expect(unusableMixedPort({'mixed-port': 17890}), isNull);
       expect(unusableMixedPort(const <String, Object?>{}), isNull);
       expect(unusableMixedPort('not a map'), isNull);
     });
@@ -1314,6 +1316,7 @@ void main() {
       const config = Config(themeProps: ThemeProps());
       final restored = roundTrip(() => config.toJson(), Config.fromJson);
       expect(restored.currentProfileId, null);
+      expect(restored.patchClashConfig.mixedPort, 7890);
       expect(restored.networkProps.systemProxy, false);
       expect(restored.vpnProps.enable, false);
       expect(restored.hotKeyActions, isEmpty);
@@ -1328,9 +1331,9 @@ void main() {
         ).toJson(),
         'networkProps': const NetworkProps(systemProxy: true).toJson(),
         'vpnProps': const VpnProps(enable: true, systemProxy: true).toJson(),
-        'patchClashConfig': const PatchClashConfig(mixedPort: 7890).toJson(),
+        'patchClashConfig': const PatchClashConfig(mixedPort: 17890).toJson(),
       });
-      expect(restored.patchClashConfig.mixedPort, 7890);
+      expect(restored.patchClashConfig.mixedPort, 17890);
       expect(restored.appSettingProps.autoCheckUpdate, true);
       expect(restored.appSettingProps.autoLaunch, true);
       expect(restored.networkProps.systemProxy, true);

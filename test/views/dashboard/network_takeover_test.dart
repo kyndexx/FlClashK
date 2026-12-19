@@ -144,7 +144,7 @@ void main() {
         .update((state) => state.copyWith(systemProxy: true));
     await pumpCard(tester, const NetworkTakeoverCard());
 
-    expect(find.text('Port 17890'), findsOneWidget);
+    expect(find.text('Port 7890'), findsOneWidget);
     expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
 
     await tester.tap(switchOf(_rowCases[1]));

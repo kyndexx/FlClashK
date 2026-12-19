@@ -421,6 +421,9 @@ void main() {
         ..writeAsStringSync('proxies: []');
       final source = buildContainer();
       source.read(excludeSSIDsProvider.notifier).value = ['home-wifi'];
+      source
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(mixedPort: 17890));
       final archivePath = await backupToKept(actionOf(source));
 
       await testDatabase.delete(testDatabase.profiles).go();
@@ -435,6 +438,7 @@ void main() {
       expect(stored.map((item) => item.label), ['Backed up']);
       expect(profileFile.readAsStringSync(), 'proxies: []');
       expect(target.read(excludeSSIDsProvider), ['home-wifi']);
+      expect(target.read(patchClashConfigProvider).mixedPort, 17890);
       expect(workDirs(), isEmpty);
     });
 
@@ -781,7 +785,7 @@ void main() {
       source.read(currentProfileIdProvider.notifier).value = 42;
       source
           .read(patchClashConfigProvider.notifier)
-          .update((state) => state.copyWith(mixedPort: 7899));
+          .update((state) => state.copyWith(mixedPort: 17890));
       final configMap = configMapOf(source);
 
       final target = buildContainer();
@@ -791,7 +795,7 @@ void main() {
 
       expect(target.read(currentProfileIdProvider), 42);
       expect(target.read(appSettingProvider).autoLaunch, isTrue);
-      expect(target.read(patchClashConfigProvider).mixedPort, 7899);
+      expect(target.read(patchClashConfigProvider).mixedPort, 17890);
     });
 
     test(
@@ -820,7 +824,7 @@ void main() {
         expect(
           banners,
           contains(
-            '[APP] banner: The mixed port cannot be 0, so it was set back to 17890',
+            '[APP] banner: The mixed port cannot be 0, so it was set back to 7890',
           ),
         );
       },
