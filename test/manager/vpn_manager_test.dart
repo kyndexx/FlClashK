@@ -37,6 +37,9 @@ void main() {
     container = ProviderContainer(
       overrides: [
         setupActionProvider.overrideWith(() => setupAction),
+        vpnSettingProvider.overrideWithBuild(
+          (_, _) => const VpnProps(enable: true, systemProxy: true),
+        ),
         // Bypassing private addresses computes the routes in Isolate.run, which
         // the fake clock never lets finish.
         networkSettingProvider.overrideWithBuild(

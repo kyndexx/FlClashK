@@ -123,13 +123,20 @@ Future<UpdateCheckOutcome> checkUpdate(
   bool user = false,
 }) => container.read(updateActionProvider.notifier).checkUpdate(user: user);
 
-Future<ProviderContainer> pumpApp(WidgetTester tester, {Locale? locale}) async {
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  Locale? locale,
+  bool autoCheckUpdate = true,
+}) async {
   final container = ProviderContainer();
   addTearDown(container.dispose);
   globalState.container = container;
   // appSettingProvider is autoDispose; in the app `configProvider` keeps it
   // alive, so the test has to hold a listener or edits are dropped.
   container.listen(appSettingProvider, (_, _) {}, fireImmediately: true);
+  container
+      .read(appSettingProvider.notifier)
+      .update((state) => state.copyWith(autoCheckUpdate: autoCheckUpdate));
   container
       .read(viewSizeProvider.notifier)
       .update((_) => const Size(1200, 800));
@@ -157,8 +164,8 @@ Future<void> tapCancel(WidgetTester tester) async {
 void main() {
   setUpAll(() {
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
-      packageName: 'com.follow.clash',
+      appName: appName,
+      packageName: packageName,
       version: _runningVersion,
       buildNumber: '1',
     );
@@ -329,10 +336,7 @@ void main() {
     testWidgets('leaves the network alone when automatic checks are off', (
       tester,
     ) async {
-      final container = await pumpApp(tester);
-      container
-          .read(appSettingProvider.notifier)
-          .update((state) => state.copyWith(autoCheckUpdate: false));
+      final container = await pumpApp(tester, autoCheckUpdate: false);
       final feed = _serveRelease(_bulletsOnly);
 
       expect(await checkUpdate(container), UpdateCheckOutcome.settled);
@@ -369,7 +373,7 @@ void main() {
   });
 
   group('a build that updates itself', () {
-    const asset = 'FlClash-0.8.96-android-arm64.apk';
+    const asset = '$releaseFilePrefix-0.8.96-android-arm64.apk';
     final package = utf8.encode('package');
     final digest = sha256.convert(package).toString();
     late Directory home;
@@ -453,7 +457,7 @@ void main() {
       tester,
     ) async {
       request.releaseDio.httpClientAdapter = _ReleaseAdapter(
-        sums: '$digest  FlClash-0.8.96-android-armv7.apk\n',
+        sums: '$digest  $releaseFilePrefix-0.8.96-android-armv7.apk\n',
         asset: () => ResponseBody.fromBytes(package, 200),
       );
 

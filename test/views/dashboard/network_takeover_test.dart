@@ -17,19 +17,12 @@ import '../../helpers/test_profiles.dart';
 import '../../helpers/host_scaffold.dart';
 
 class _RowCase {
-  const _RowCase(
-    this.name,
-    this.card,
-    this.title,
-    this.read, {
-    this.initial = false,
-  });
+  const _RowCase(this.name, this.card, this.title, this.read);
 
   final String name;
   final Widget card;
   final String title;
   final bool Function(ProviderContainer container) read;
-  final bool initial;
 }
 
 final _rowCases = <_RowCase>[
@@ -38,7 +31,6 @@ final _rowCases = <_RowCase>[
     const NetworkTakeoverCard(),
     'System proxy',
     (container) => container.read(networkSettingProvider).systemProxy,
-    initial: true,
   ),
   _RowCase(
     'TUN',
@@ -51,7 +43,6 @@ final _rowCases = <_RowCase>[
     const VpnCard(),
     'VPN',
     (container) => container.read(vpnSettingProvider).enable,
-    initial: true,
   ),
 ];
 
@@ -96,23 +87,17 @@ void main() {
     ) async {
       await pumpCard(tester, testCase.card);
 
-      expect(testCase.read(container), testCase.initial);
-      expect(
-        tester.widget<DashboardSwitch>(switchOf(testCase)).value,
-        testCase.initial,
-      );
+      expect(testCase.read(container), isFalse);
+      expect(tester.widget<DashboardSwitch>(switchOf(testCase)).value, isFalse);
 
       await tester.tap(switchOf(testCase));
       await tester.pumpAndSettle();
-      expect(testCase.read(container), !testCase.initial);
-      expect(
-        tester.widget<DashboardSwitch>(switchOf(testCase)).value,
-        !testCase.initial,
-      );
+      expect(testCase.read(container), isTrue);
+      expect(tester.widget<DashboardSwitch>(switchOf(testCase)).value, isTrue);
 
       await tester.tap(switchOf(testCase));
       await tester.pumpAndSettle();
-      expect(testCase.read(container), testCase.initial);
+      expect(testCase.read(container), isFalse);
     });
 
     testWidgets('tapping the ${testCase.name} row flips it in place', (
@@ -124,7 +109,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Scaffold), findsNothing);
-      expect(testCase.read(container), !testCase.initial);
+      expect(testCase.read(container), isTrue);
     });
   }
 
@@ -154,9 +139,12 @@ void main() {
   });
 
   testWidgets('a row says what it is set to', (tester) async {
+    container
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(systemProxy: true));
     await pumpCard(tester, const NetworkTakeoverCard());
 
-    expect(find.text('Port 7890'), findsOneWidget);
+    expect(find.text('Port 17890'), findsOneWidget);
     expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
 
     await tester.tap(switchOf(_rowCases[1]));
