@@ -15,17 +15,30 @@ void main() {
   final text = File('.github/workflows/k-build.yml').readAsStringSync();
   final workflow = loadYaml(text) as YamlMap;
   final jobs = workflow['jobs'] as YamlMap;
+  final validateSteps = ((jobs['validate'] as YamlMap)['steps'] as YamlList)
+      .cast<YamlMap>();
+  final validateScript =
+      validateSteps.singleWhere(
+            (step) => ((step['run'] as String?) ?? '').contains('flutter test'),
+          )['run']
+          as String;
   final plan = jobs['plan'] as YamlMap;
   final planSteps = (plan['steps'] as YamlList).cast<YamlMap>();
-  final candidateStep = planSteps.singleWhere(
-    (step) => step['id'] == 'candidate',
-  );
-  final candidateScript = candidateStep['run'] as String;
+  final trailerStep = planSteps.singleWhere((step) => step['id'] == 'trailer');
+  final trailerScript = trailerStep['run'] as String;
+  final matrixStep = planSteps.singleWhere((step) => step['id'] == 'matrix');
+  final matrixScript = matrixStep['run'] as String;
   final build = jobs['build'] as YamlMap;
-  final packageStep = (build['steps'] as YamlList).cast<YamlMap>().singleWhere(
+  final buildSteps = (build['steps'] as YamlList).cast<YamlMap>();
+  final packageStep = buildSteps.singleWhere(
     (step) => step['name'] == 'Package',
   );
   final packageScript = packageStep['run'] as String;
+  final uploadStep = buildSteps.singleWhere(
+    (step) => ((step['uses'] as String?) ?? '').startsWith(
+      'actions/upload-artifact@',
+    ),
+  );
 
   test('runs only on k/stable pushes and workflow dispatch', () {
     final triggers = (workflow['on'] ?? workflow[true]) as YamlMap;
@@ -37,6 +50,13 @@ void main() {
     expect(
       ((triggers['workflow_dispatch'] as YamlMap)['inputs'] as YamlMap).keys,
       contains('arm_desktop'),
+    );
+  });
+
+  test('runs the Android unsigned release contract in validation', () {
+    expect(
+      validateScript,
+      contains('test/tool/android_unsigned_release_test.dart'),
     );
   });
 
@@ -67,10 +87,7 @@ void main() {
     }
   });
 
-  test('keeps hosted runners standard and makes desktop arm opt-in', () {
-    final step = planSteps.singleWhere((step) => step['id'] == 'matrix');
-    final script = step['run'] as String;
-
+  test('keeps hosted runners standard and adds desktop arm for stable', () {
     for (final runner in const [
       'ubuntu-latest',
       'windows-2022',
@@ -79,33 +96,42 @@ void main() {
       'windows-11-arm',
       'ubuntu-24.04-arm',
     ]) {
-      expect(script, contains('"$runner"'));
+      expect(matrixScript, contains('"$runner"'));
     }
     for (final platform in const ['android', 'windows', 'linux', 'macos']) {
-      expect(script, contains('"platform":"$platform"'));
+      expect(matrixScript, contains('"platform":"$platform"'));
     }
-    expect(script, contains('INCLUDE_ARM'));
+    expect(matrixScript, contains('INCLUDE_ARM'));
+    final includeArm = (matrixStep['env'] as YamlMap)['INCLUDE_ARM'] as String;
+    expect(includeArm, contains('inputs.arm_desktop == true'));
+    expect(includeArm, contains("steps.trailer.outputs.env == 'stable'"));
     expect(text, contains('fromJSON(needs.plan.outputs.rows)'));
-    expect(text, contains('--android-debug'));
+    expect(packageScript, contains('--android-debug'));
     expect(text, contains('dart tool/check_k_source.dart'));
   });
 
-  test('resolves only a standalone trailing vX.Y.Z-k.N candidate trailer', () {
+  test('resolves only standalone trailing K release trailers', () {
     final outputs = plan['outputs'] as YamlMap;
-    expect(outputs['tag'], r'${{ steps.candidate.outputs.tag }}');
-    expect(candidateStep['shell'], 'bash');
-    expect(candidateScript, isNot(contains(r'${{')));
-    expect(candidateScript, contains('refs/heads/k/stable'));
-    expect(candidateScript, contains('git log -1 --format=%B HEAD'));
+    expect(outputs['tag'], r'${{ steps.trailer.outputs.tag }}');
+    expect(outputs['env'], r'${{ steps.trailer.outputs.env }}');
+    expect(trailerStep['shell'], 'bash');
+    expect(trailerScript, isNot(contains(r'${{')));
+    expect(trailerScript, contains('refs/heads/k/stable'));
+    expect(trailerScript, contains('git log -1 --format=%B HEAD'));
     expect(
-      candidateScript,
+      trailerScript,
+      contains(r'^K-Stable:\ (v[0-9]+\.[0-9]+\.[0-9]+-k\.[1-9][0-9]*)$'),
+    );
+    expect(
+      trailerScript,
       contains(r'^K-Candidate:\ (v[0-9]+\.[0-9]+\.[0-9]+-k\.[1-9][0-9]*)$'),
     );
+    expect(trailerScript, contains("grep -q '^K-Candidate:'"));
+    expect(trailerScript, contains("grep -q '^K-Stable:'"));
   });
 
-  test('passes a validated candidate to package.dart as --tag only', () {
+  test('passes stable env and tag while preserving candidate and nightly', () {
     final environment = packageStep['env'] as YamlMap;
-    final script = packageScript;
 
     expect(packageStep['shell'], 'bash');
     expect(environment['K_PLATFORM'], r'${{ matrix.platform }}');
@@ -113,33 +139,66 @@ void main() {
       environment['K_ARCH'],
       r"${{ matrix.platform == 'macos' && matrix.arch || '' }}",
     );
-    expect(environment['K_CANDIDATE_TAG'], r'${{ needs.plan.outputs.tag }}');
-    expect(script, isNot(contains(r'${{')));
-    expect(script, contains(r'if [[ -n "$K_CANDIDATE_TAG" ]]; then'));
-    expect(script, contains(r'tag_args=(--tag "$K_CANDIDATE_TAG")'));
-    expect(script, contains(r'''if [[ "$K_PLATFORM" == 'macos' ]]; then'''));
-    expect(script, contains(r'arch_args=(--arch "$K_ARCH")'));
-    expect(script, contains(r'''if [[ "$K_PLATFORM" == 'android' ]]; then'''));
-    expect(script, contains('debug_args=(--android-debug)'));
+    expect(environment['K_ENV'], r'${{ needs.plan.outputs.env }}');
+    expect(environment['K_RELEASE_TAG'], r'${{ needs.plan.outputs.tag }}');
+    expect(packageScript, isNot(contains(r'${{')));
+    expect(packageScript, contains(r'''if [[ "$K_ENV" == 'stable' ]]; then'''));
+    expect(packageScript, contains('env_args=(--env stable)'));
     expect(
-      script,
+      packageScript,
+      contains(r'''if [[ "$K_PLATFORM" == 'macos' ]]; then'''),
+    );
+    expect(packageScript, contains(r'arch_args=(--arch "$K_ARCH")'));
+    expect(
+      packageScript,
       contains(
-        r'dart tool/package.dart "$K_PLATFORM" '
-        r'"${arch_args[@]}" "${debug_args[@]}" "${tag_args[@]}" -v',
+        r'''if [[ "$K_PLATFORM" == 'android' && "$K_ENV" != 'stable' ]]; then''',
       ),
     );
+    expect(packageScript, contains('debug_args=(--android-debug)'));
+    expect(
+      packageScript,
+      contains(
+        r'''if [[ "$K_PLATFORM" == 'android' && "$K_ENV" == 'stable' ]]; then''',
+      ),
+    );
+    expect(packageScript, contains('export FLCLASHK_UNSIGNED_RELEASE=1'));
+    expect(packageScript, contains(r'if [[ -n "$K_RELEASE_TAG" ]]; then'));
+    expect(packageScript, contains(r'tag_args=(--tag "$K_RELEASE_TAG")'));
+    expect(
+      packageScript,
+      contains(
+        r'dart tool/package.dart "$K_PLATFORM" '
+        r'"${arch_args[@]}" "${env_args[@]}" "${debug_args[@]}" '
+        r'"${tag_args[@]}" -v',
+      ),
+    );
+    expect(text, isNot(contains('--env pre')));
+  });
+
+  test('names only non-stable Android artifacts as debug', () {
+    final uploadName = (uploadStep['with'] as YamlMap)['name'] as String;
+
+    expect(uploadName, contains('FlClashK-'));
+    expect(uploadName, contains("matrix.platform == 'android'"));
+    expect(uploadName, contains("needs.plan.outputs.env != 'stable'"));
+    expect(uploadName, contains("'-debug'"));
   });
 
   group('package invocation', () {
     late Directory temp;
     late File args;
+    late File unsignedFile;
 
     setUp(() {
       temp = Directory.systemTemp.createTempSync('k_package_test');
       args = File(p.join(temp.path, 'args.txt'));
+      unsignedFile = File(p.join(temp.path, 'unsigned.txt'));
       File(p.join(temp.path, 'run.sh')).writeAsStringSync(
+        'unset FLCLASHK_UNSIGNED_RELEASE\n'
         'dart() {\n'
         '  printf \'%s\\n\' "\$@" > "\$ARGS_FILE"\n'
+        '  printf \'%s\' "\${FLCLASHK_UNSIGNED_RELEASE:-}" > "\$UNSIGNED_FILE"\n'
         '}\n'
         '$packageScript\n',
       );
@@ -147,10 +206,11 @@ void main() {
 
     tearDown(() => temp.deleteSync(recursive: true));
 
-    List<String> invoke({
+    ({List<String> args, String unsigned}) invoke({
       required String platform,
       String arch = '',
       String tag = '',
+      String env = '',
     }) {
       final result = Process.runSync(
         'bash',
@@ -159,45 +219,78 @@ void main() {
         environment: {
           ...Platform.environment,
           'ARGS_FILE': 'args.txt',
+          'UNSIGNED_FILE': 'unsigned.txt',
           'K_PLATFORM': platform,
           'K_ARCH': arch,
-          'K_CANDIDATE_TAG': tag,
+          'K_ENV': env,
+          'K_RELEASE_TAG': tag,
         },
       );
       expect(result.exitCode, 0, reason: '${result.stderr}');
-      return args.readAsLinesSync();
+      return (
+        args: args.readAsLinesSync(),
+        unsigned: unsignedFile.readAsStringSync(),
+      );
     }
 
-    test('keeps every platform flag and adds --tag only for a candidate', () {
-      expect(invoke(platform: 'android'), [
+    test('keeps every candidate and nightly flag', () {
+      final android = invoke(platform: 'android');
+      expect(android.args, [
         'tool/package.dart',
         'android',
         '--android-debug',
         '-v',
       ]);
-      expect(invoke(platform: 'windows', arch: 'amd64', tag: 'v0.9.6-k.1'), [
+      expect(android.unsigned, isEmpty);
+
+      final androidCandidate = invoke(platform: 'android', tag: 'v0.9.6-k.1');
+      expect(androidCandidate.args, [
+        'tool/package.dart',
+        'android',
+        '--android-debug',
+        '--tag',
+        'v0.9.6-k.1',
+        '-v',
+      ]);
+      expect(androidCandidate.unsigned, isEmpty);
+
+      final windowsCandidate = invoke(
+        platform: 'windows',
+        arch: 'amd64',
+        tag: 'v0.9.6-k.1',
+      );
+      expect(windowsCandidate.args, [
         'tool/package.dart',
         'windows',
         '--tag',
         'v0.9.6-k.1',
         '-v',
       ]);
-      expect(invoke(platform: 'windows', arch: 'arm64'), [
+      expect(windowsCandidate.unsigned, isEmpty);
+
+      expect(invoke(platform: 'windows', arch: 'arm64').args, [
         'tool/package.dart',
         'windows',
         '-v',
       ]);
-      expect(invoke(platform: 'linux'), ['tool/package.dart', 'linux', '-v']);
-      expect(invoke(platform: 'macos', arch: 'amd64', tag: 'v0.10.0-k.12'), [
+      expect(invoke(platform: 'linux').args, [
         'tool/package.dart',
-        'macos',
-        '--arch',
-        'amd64',
-        '--tag',
-        'v0.10.0-k.12',
+        'linux',
         '-v',
       ]);
-      expect(invoke(platform: 'macos', arch: 'arm64'), [
+      expect(
+        invoke(platform: 'macos', arch: 'amd64', tag: 'v0.10.0-k.12').args,
+        [
+          'tool/package.dart',
+          'macos',
+          '--arch',
+          'amd64',
+          '--tag',
+          'v0.10.0-k.12',
+          '-v',
+        ],
+      );
+      expect(invoke(platform: 'macos', arch: 'arm64').args, [
         'tool/package.dart',
         'macos',
         '--arch',
@@ -205,9 +298,123 @@ void main() {
         '-v',
       ]);
     });
+
+    test('builds stable packages with --env stable and --tag only', () {
+      final android = invoke(
+        platform: 'android',
+        env: 'stable',
+        tag: 'v0.9.6-k.2',
+      );
+      expect(android.args, [
+        'tool/package.dart',
+        'android',
+        '--env',
+        'stable',
+        '--tag',
+        'v0.9.6-k.2',
+        '-v',
+      ]);
+      expect(android.args, isNot(contains('--android-debug')));
+      expect(android.unsigned, '1');
+
+      for (final (platform, arch, expected) in [
+        (
+          'windows',
+          'amd64',
+          [
+            'tool/package.dart',
+            'windows',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+        (
+          'windows',
+          'arm64',
+          [
+            'tool/package.dart',
+            'windows',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+        (
+          'linux',
+          'amd64',
+          [
+            'tool/package.dart',
+            'linux',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+        (
+          'linux',
+          'arm64',
+          [
+            'tool/package.dart',
+            'linux',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+        (
+          'macos',
+          'amd64',
+          [
+            'tool/package.dart',
+            'macos',
+            '--arch',
+            'amd64',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+        (
+          'macos',
+          'arm64',
+          [
+            'tool/package.dart',
+            'macos',
+            '--arch',
+            'arm64',
+            '--env',
+            'stable',
+            '--tag',
+            'v0.9.6-k.2',
+            '-v',
+          ],
+        ),
+      ]) {
+        final result = invoke(
+          platform: platform,
+          arch: arch,
+          env: 'stable',
+          tag: 'v0.9.6-k.2',
+        );
+        expect(result.args, expected, reason: '$platform $arch');
+        expect(result.args, isNot(contains('--android-debug')));
+        expect(result.unsigned, isEmpty, reason: '$platform $arch');
+      }
+    });
   });
 
-  group('candidate validation step', () {
+  group('trailer validation step', () {
     late Directory temp;
     late File output;
 
@@ -222,7 +429,7 @@ void main() {
 
     tearDown(() => temp.deleteSync(recursive: true));
 
-    ({int exitCode, String tag}) run(
+    ({int exitCode, String tag, String env}) run(
       String message, {
       String ref = 'refs/heads/k/stable',
     }) {
@@ -239,7 +446,7 @@ void main() {
       if (output.existsSync()) output.deleteSync();
       final result = Process.runSync(
         'bash',
-        ['-c', candidateScript],
+        ['-c', trailerScript],
         workingDirectory: temp.path,
         environment: {
           ...Platform.environment,
@@ -248,60 +455,104 @@ void main() {
         },
       );
       var tag = '';
+      var env = '';
       if (output.existsSync()) {
         for (final line in output.readAsLinesSync()) {
           if (line.startsWith('tag=')) tag = line.substring(4);
+          if (line.startsWith('env=')) env = line.substring(4);
         }
       }
-      return (exitCode: result.exitCode, tag: tag);
+      return (exitCode: result.exitCode, tag: tag, env: env);
     }
 
+    test('keeps candidate and nightly pushes out of stable', () {
+      for (final (message, expectedTag) in [
+        ('feat: candidate\n\nK-Candidate: v0.9.6-k.1\n', 'v0.9.6-k.1'),
+        ('feat: later upstream\n\nK-Candidate: v0.10.0-k.12', 'v0.10.0-k.12'),
+        ('feat: nightly\n', ''),
+        ('feat: mention only\n\nK-Candidate: v0.9.6-k.1\n\nmore body\n', ''),
+        (
+          'feat: stable mention only\n\nK-Stable: v0.9.6-k.2\n\nmore body\n',
+          '',
+        ),
+      ]) {
+        final result = run(message);
+        expect(result.exitCode, 0, reason: message);
+        expect(result.tag, expectedTag, reason: message);
+        expect(result.env, isEmpty, reason: message);
+      }
+
+      for (final message in const [
+        'feat: candidate outside k/stable\n\nK-Candidate: v0.9.6-k.1\n',
+        'feat: stable outside k/stable\n\nK-Stable: v0.9.6-k.2\n',
+      ]) {
+        final outside = run(message, ref: 'refs/heads/main');
+        expect(outside.exitCode, 0, reason: message);
+        expect(outside.tag, isEmpty, reason: message);
+        expect(outside.env, isEmpty, reason: message);
+      }
+    });
+
     test(
-      'accepts last-line k.N trailers and keeps ordinary pushes nightly',
+      'accepts standalone trailing stable trailers with generic K numbers',
       () {
-        for (final (message, expected) in [
-          ('feat: candidate\n\nK-Candidate: v0.9.6-k.1\n', 'v0.9.6-k.1'),
-          ('feat: later upstream\n\nK-Candidate: v0.10.0-k.12', 'v0.10.0-k.12'),
-          ('feat: nightly\n', ''),
-          ('feat: mention only\n\nK-Candidate: v0.9.6-k.1\n\nmore body\n', ''),
+        for (final (message, expectedTag) in [
+          ('feat: stable\n\nK-Stable: v0.9.6-k.2\n', 'v0.9.6-k.2'),
+          ('feat: later stable\n\nK-Stable: v0.10.0-k.12', 'v0.10.0-k.12'),
         ]) {
           final result = run(message);
           expect(result.exitCode, 0, reason: message);
-          expect(result.tag, expected, reason: message);
+          expect(result.tag, expectedTag, reason: message);
+          expect(result.env, 'stable', reason: message);
         }
-
-        final outside = run(
-          'feat: candidate outside k/stable\n\nK-Candidate: v0.9.6-k.1\n',
-          ref: 'refs/heads/main',
-        );
-        expect(outside.exitCode, 0);
-        expect(outside.tag, isEmpty);
       },
     );
 
-    test('rejects malformed or unsupported candidate trailers', () {
-      for (final trailer in const [
-        'K-Candidate: v0.9.6-pre.5',
-        'K-Candidate: v0.9.6-k.0',
-        'K-Candidate: v0.9.6-k.01',
-        'K-Candidate: v0.9.6-k',
-        'K-Candidate: v0.9.6-k.1 extra',
-        'K-Candidate: v0.9.6-k.1+2',
-        'K-Candidate: v0.9.6',
-        'K-Candidate:v0.9.6-k.1',
-        'K-Candidate: v0.9.6-k.1; echo ignored',
+    test('rejects malformed or unsupported candidate and stable trailers', () {
+      for (final prefix in const ['K-Candidate', 'K-Stable']) {
+        for (final trailer in [
+          '$prefix: v0.9.6-pre.5',
+          '$prefix: v0.9.6-k.0',
+          '$prefix: v0.9.6-k.01',
+          '$prefix: v0.9.6-k',
+          '$prefix: v0.9.6-k.1 extra',
+          '$prefix: v0.9.6-k.1+2',
+          '$prefix: v0.9.6',
+          '$prefix:v0.9.6-k.1',
+          '$prefix: v0.9.6-k.1; echo ignored',
+        ]) {
+          final result = run('feat: invalid\n\n$trailer\n');
+          expect(result.exitCode, isNot(0), reason: trailer);
+          expect(result.tag, isEmpty, reason: trailer);
+          expect(result.env, isEmpty, reason: trailer);
+        }
+      }
+    });
+
+    test('rejects mixed K-Candidate and K-Stable trailers', () {
+      for (final message in const [
+        'feat: mixed\n\nK-Candidate: v0.9.6-k.1\nK-Stable: v0.9.6-k.2\n',
+        'feat: mixed\n\nK-Stable: v0.9.6-k.2\nK-Candidate: v0.9.6-k.1\n',
+        'feat: mixed\n\nK-Candidate: v0.9.6-k.1\n\nK-Stable: v0.9.6-k.2\n',
+        'feat: mixed mention\n\nK-Stable: v0.9.6-k.2\n\nK-Candidate: v0.9.6-k.1\n\nmore body\n',
       ]) {
-        final result = run('feat: invalid\n\n$trailer\n');
-        expect(result.exitCode, isNot(0), reason: trailer);
-        expect(result.tag, isEmpty, reason: trailer);
+        final result = run(message);
+        expect(result.exitCode, isNot(0), reason: message);
+        expect(result.tag, isEmpty, reason: message);
+        expect(result.env, isEmpty, reason: message);
       }
     });
 
     test('never executes commit message content', () {
-      final result = run('feat: bad\n\nK-Candidate: \$(touch marker)\n');
-
-      expect(result.exitCode, isNot(0));
-      expect(File(p.join(temp.path, 'marker')).existsSync(), isFalse);
+      for (final prefix in const ['K-Candidate', 'K-Stable']) {
+        final result = run('feat: bad\n\n$prefix: \$(touch marker)\n');
+        expect(result.exitCode, isNot(0), reason: prefix);
+        expect(
+          File(p.join(temp.path, 'marker')).existsSync(),
+          isFalse,
+          reason: prefix,
+        );
+      }
     });
   });
 

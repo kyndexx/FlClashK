@@ -81,6 +81,7 @@ jobs:
             test/tool/tsnet_pin_test.dart \
             test/tool/release_contract_test.dart \
             test/tool/app_identity_test.dart \
+            test/tool/android_unsigned_release_test.dart \
             test/tool/packaging_config_test.dart
 
   plan:
@@ -89,23 +90,36 @@ jobs:
     timeout-minutes: 5
     outputs:
       rows: ${{ steps.matrix.outputs.rows }}
-      tag: ${{ steps.candidate.outputs.tag }}
+      tag: ${{ steps.trailer.outputs.tag }}
+      env: ${{ steps.trailer.outputs.env }}
     steps:
-      - name: Checkout commit for candidate trailer
+      - name: Checkout commit for release trailer
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Resolve K-Candidate tag
-        id: candidate
+      - name: Resolve K release trailer
+        id: trailer
         shell: bash
         run: |
           tag=''
+          env=''
           if [[ "${GITHUB_REF:-}" == 'refs/heads/k/stable' ]]; then
             message="$(git log -1 --format=%B HEAD)"
+            if grep -q '^K-Candidate:' <<< "$message" && grep -q '^K-Stable:' <<< "$message"; then
+              echo "::error::K-Candidate and K-Stable trailers cannot be combined" >&2
+              exit 1
+            fi
             last="${message##*$'\n'}"
-            if [[ "$last" == K-Candidate:* ]]; then
+            if [[ "$last" == K-Stable:* ]]; then
+              if [[ ! "$last" =~ ^K-Stable:\ (v[0-9]+\.[0-9]+\.[0-9]+-k\.[1-9][0-9]*)$ ]]; then
+                echo "::error::K-Stable trailer must be the last line: K-Stable: vX.Y.Z-k.N (N positive integer)" >&2
+                exit 1
+              fi
+              tag="${BASH_REMATCH[1]}"
+              env='stable'
+            elif [[ "$last" == K-Candidate:* ]]; then
               if [[ ! "$last" =~ ^K-Candidate:\ (v[0-9]+\.[0-9]+\.[0-9]+-k\.[1-9][0-9]*)$ ]]; then
                 echo "::error::K-Candidate trailer must be the last line: K-Candidate: vX.Y.Z-k.N (N positive integer)" >&2
                 exit 1
@@ -113,17 +127,14 @@ jobs:
               tag="${BASH_REMATCH[1]}"
             fi
           fi
-          if [[ -n "$tag" ]]; then
-            echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=" >> "$GITHUB_OUTPUT"
-          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "env=$env" >> "$GITHUB_OUTPUT"
 
       - name: Select hosted runners
         id: matrix
         shell: bash
         env:
-          INCLUDE_ARM: ${{ github.event_name == 'workflow_dispatch' && inputs.arm_desktop == true }}
+          INCLUDE_ARM: ${{ (github.event_name == 'workflow_dispatch' && inputs.arm_desktop == true) || steps.trailer.outputs.env == 'stable' }}
         run: |
           rows='[
             {"platform":"android","os":"ubuntu-latest"},
@@ -251,25 +262,37 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
           K_PLATFORM: ${{ matrix.platform }}
           K_ARCH: ${{ matrix.platform == 'macos' && matrix.arch || '' }}
-          K_CANDIDATE_TAG: ${{ needs.plan.outputs.tag }}
+          K_ENV: ${{ needs.plan.outputs.env }}
+          K_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
+          if [[ "$K_ENV" == 'stable' && -z "$K_RELEASE_TAG" ]]; then
+            echo "::error::stable builds require a K release tag" >&2
+            exit 1
+          fi
           arch_args=()
           if [[ "$K_PLATFORM" == 'macos' ]]; then
             arch_args=(--arch "$K_ARCH")
           fi
+          env_args=()
+          if [[ "$K_ENV" == 'stable' ]]; then
+            env_args=(--env stable)
+          fi
           debug_args=()
-          if [[ "$K_PLATFORM" == 'android' ]]; then
+          if [[ "$K_PLATFORM" == 'android' && "$K_ENV" != 'stable' ]]; then
             debug_args=(--android-debug)
           fi
-          tag_args=()
-          if [[ -n "$K_CANDIDATE_TAG" ]]; then
-            tag_args=(--tag "$K_CANDIDATE_TAG")
+          if [[ "$K_PLATFORM" == 'android' && "$K_ENV" == 'stable' ]]; then
+            export FLCLASHK_UNSIGNED_RELEASE=1
           fi
-          dart tool/package.dart "$K_PLATFORM" "${arch_args[@]}" "${debug_args[@]}" "${tag_args[@]}" -v
+          tag_args=()
+          if [[ -n "$K_RELEASE_TAG" ]]; then
+            tag_args=(--tag "$K_RELEASE_TAG")
+          fi
+          dart tool/package.dart "$K_PLATFORM" "${arch_args[@]}" "${env_args[@]}" "${debug_args[@]}" "${tag_args[@]}" -v
 
       - name: Upload CI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FlClashK-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }}${{ matrix.platform == 'android' && '-debug' || '' }}
+          name: FlClashK-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }}${{ matrix.platform == 'android' && needs.plan.outputs.env != 'stable' && '-debug' || '' }}
           path: ./dist
           if-no-files-found: error
