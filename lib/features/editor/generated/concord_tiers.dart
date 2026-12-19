@@ -287,6 +287,7 @@ const concordKeyTiers = <String, Map<String, ConcordTier>>{
     'rematch': ConcordTier.t1,
     'gost-relay': ConcordTier.t1,
     'naive': ConcordTier.t1,
+    'leigod': ConcordTier.t1,
     'tailscale': ConcordTier.t2,
     'easytier': ConcordTier.t2,
     'zerotier': ConcordTier.t2,
