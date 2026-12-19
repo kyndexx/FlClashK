@@ -6,8 +6,6 @@ on:
     branches:
       - '**'
       - '!k/**'
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 concurrency:
@@ -565,6 +563,7 @@ jobs:
     permissions:
       contents: write
     needs: [ version, build, dart, plugins, android, rust, rust-core, windows-helper-test ]
+    if: *release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

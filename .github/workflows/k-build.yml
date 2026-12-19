@@ -89,7 +89,36 @@ jobs:
     timeout-minutes: 5
     outputs:
       rows: ${{ steps.matrix.outputs.rows }}
+      tag: ${{ steps.candidate.outputs.tag }}
     steps:
+      - name: Checkout commit for candidate trailer
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Resolve K-Candidate tag
+        id: candidate
+        shell: bash
+        run: |
+          tag=''
+          if [[ "${GITHUB_REF:-}" == 'refs/heads/k/stable' ]]; then
+            message="$(git log -1 --format=%B HEAD)"
+            last="${message##*$'\n'}"
+            if [[ "$last" == K-Candidate:* ]]; then
+              if [[ ! "$last" =~ ^K-Candidate:\ (v[0-9]+\.[0-9]+\.[0-9]+-k\.[1-9][0-9]*)$ ]]; then
+                echo "::error::K-Candidate trailer must be the last line: K-Candidate: vX.Y.Z-k.N (N positive integer)" >&2
+                exit 1
+              fi
+              tag="${BASH_REMATCH[1]}"
+            fi
+          fi
+          if [[ -n "$tag" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Select hosted runners
         id: matrix
         shell: bash
@@ -217,9 +246,26 @@ jobs:
           echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
 
       - name: Package
+        shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
-        run: dart tool/package.dart ${{ matrix.platform }} ${{ matrix.platform == 'macos' && format('--arch {0}', matrix.arch) || '' }} ${{ matrix.platform == 'android' && '--android-debug' || '' }} -v
+          K_PLATFORM: ${{ matrix.platform }}
+          K_ARCH: ${{ matrix.platform == 'macos' && matrix.arch || '' }}
+          K_CANDIDATE_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          arch_args=()
+          if [[ "$K_PLATFORM" == 'macos' ]]; then
+            arch_args=(--arch "$K_ARCH")
+          fi
+          debug_args=()
+          if [[ "$K_PLATFORM" == 'android' ]]; then
+            debug_args=(--android-debug)
+          fi
+          tag_args=()
+          if [[ -n "$K_CANDIDATE_TAG" ]]; then
+            tag_args=(--tag "$K_CANDIDATE_TAG")
+          fi
+          dart tool/package.dart "$K_PLATFORM" "${arch_args[@]}" "${debug_args[@]}" "${tag_args[@]}" -v
 
       - name: Upload CI artifacts
         uses: actions/upload-artifact@v4
