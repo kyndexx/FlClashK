@@ -18,11 +18,25 @@ void main() {
         final scripts = (config['postuninstall_scripts'] as YamlList)
             .cast<String>();
 
+        expect(helperUnitName, 'flclashk-helper.service');
+        expect(helperUnitPath, '/etc/systemd/system/$helperUnitName');
         expect(scripts.first, contains('exit 0'));
         expect(scripts, contains('rm -f $helperUnitPath'));
         expect(
+          scripts,
+          contains(contains('systemctl disable --now $helperUnitName')),
+        );
+        expect(
           scripts.any((script) => script.contains('systemctl daemon-reload')),
           isTrue,
+        );
+        expect(
+          scripts.any((script) => script.contains('flclash-helper.service')),
+          isFalse,
+        );
+        expect(
+          scripts.any((script) => script.contains('/run/flclash/')),
+          isFalse,
         );
       });
     }

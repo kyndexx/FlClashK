@@ -7,10 +7,12 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../../tool/package.dart' as package;
+import '../../tool/src/package/android.dart';
 import '../../tool/src/package/context.dart';
 import '../../tool/src/package/linux.dart';
 import '../../tool/src/package/macos.dart';
 import '../../tool/src/package/manifest.dart';
+import '../../tool/src/package/provenance.dart';
 import '../../tool/src/package/steps.dart';
 import '../../tool/src/package/tools.dart';
 import '../../tool/src/package/version.dart';
@@ -20,6 +22,7 @@ PackageContext _context(
   ReleaseOs os, {
   ReleaseArch arch = ReleaseArch.amd64,
   String output = 'dist',
+  bool androidDebug = false,
 }) {
   return PackageContext(
     root: Directory.current.path,
@@ -31,6 +34,7 @@ PackageContext _context(
     pubspecVersion: '0.9.4+2026111612',
     description: 'A proxy client.',
     outputDirectory: output,
+    androidDebug: androidDebug,
   );
 }
 
@@ -49,6 +53,13 @@ void main() {
     expect(results['env'], 'dev');
     expect(results['arch'], ['arm64', 'universal']);
     expect(results.rest, ['android']);
+    expect(
+      package.createPackageArgParser().parse([
+        'android',
+        '--android-debug',
+      ])['android-debug'],
+      isTrue,
+    );
   });
 
   group('flutter build arguments', () {
@@ -90,6 +101,62 @@ void main() {
           '2026111612',
           '--verbose',
         ],
+      );
+    });
+
+    test('build and label an unsigned Android debug APK', () {
+      final context = _context(ReleaseOs.android, androidDebug: true);
+
+      expect(
+        package.flutterBuildArguments(
+          context,
+          androidArches: [ReleaseArch.arm64],
+          verbose: false,
+        ),
+        [
+          'build',
+          'apk',
+          '--debug',
+          '--dart-define-from-file=env.json',
+          '--split-per-abi',
+          '--target-platform',
+          'android-arm64',
+          '--build-name',
+          '0.9.4',
+          '--build-number',
+          '2026111612',
+        ],
+      );
+      expect(
+        flutterApkName(ReleaseArch.arm64, debug: true),
+        'app-arm64-v8a-debug.apk',
+      );
+      expect(
+        flutterApkName(ReleaseArch.universal, debug: true),
+        'app-debug.apk',
+      );
+      final plan = package.planTarget(
+        context,
+        'apk',
+        androidArches: const [
+          ReleaseArch.arm64,
+          ReleaseArch.armv7,
+          ReleaseArch.amd64,
+          ReleaseArch.universal,
+        ],
+      );
+      expect(plan.artifacts.map((artifact) => artifact.name), [
+        '$releaseFilePrefix-0.9.4-pre.2-android-arm64-debug.apk',
+        '$releaseFilePrefix-0.9.4-pre.2-android-armv7-debug.apk',
+        '$releaseFilePrefix-0.9.4-pre.2-android-amd64-debug.apk',
+        '$releaseFilePrefix-0.9.4-pre.2-android-universal-debug.apk',
+      ]);
+      expect(
+        plan.steps.whereType<Task>().single.describe(),
+        contains(
+          'app-arm64-v8a-debug.apk, app-armeabi-v7a-debug.apk, '
+          'app-x86_64-debug.apk, app-debug.apk',
+        ),
       );
     });
   });
@@ -240,25 +307,25 @@ hooks:
 
     expect(
       names(ReleaseOs.windows, ['exe', 'zip'], arch: ReleaseArch.arm64),
-      'FlClash-0.9.4-pre.2-windows-arm64-setup.exe '
-      'FlClash-0.9.4-pre.2-windows-arm64-portable.zip',
+      '$releaseFilePrefix-0.9.4-pre.2-windows-arm64-setup.exe '
+      '$releaseFilePrefix-0.9.4-pre.2-windows-arm64-portable.zip',
     );
     expect(
       names(ReleaseOs.linux, ['deb', 'rpm', 'appimage']),
-      'FlClash-0.9.4-pre.2-linux-amd64.deb '
-      'FlClash-0.9.4-pre.2-linux-amd64.rpm '
-      'FlClash-0.9.4-pre.2-linux-amd64.AppImage',
+      '$releaseFilePrefix-0.9.4-pre.2-linux-amd64.deb '
+      '$releaseFilePrefix-0.9.4-pre.2-linux-amd64.rpm '
+      '$releaseFilePrefix-0.9.4-pre.2-linux-amd64.AppImage',
     );
     expect(
       names(ReleaseOs.macos, ['dmg'], arch: ReleaseArch.arm64),
-      'FlClash-0.9.4-pre.2-macos-arm64.dmg',
+      '$releaseFilePrefix-0.9.4-pre.2-macos-arm64.dmg',
     );
     expect(
       names(ReleaseOs.android, ['apk']),
-      'FlClash-0.9.4-pre.2-android-arm64.apk '
-      'FlClash-0.9.4-pre.2-android-armv7.apk '
-      'FlClash-0.9.4-pre.2-android-amd64.apk '
-      'FlClash-0.9.4-pre.2-android-universal.apk',
+      '$releaseFilePrefix-0.9.4-pre.2-android-arm64.apk '
+      '$releaseFilePrefix-0.9.4-pre.2-android-armv7.apk '
+      '$releaseFilePrefix-0.9.4-pre.2-android-amd64.apk '
+      '$releaseFilePrefix-0.9.4-pre.2-android-universal.apk',
     );
     expect(() => names(ReleaseOs.macos, ['deb']), throwsA(isA<PackageError>()));
   });
@@ -269,9 +336,9 @@ hooks:
         renderInnoScript(
           'AppId={{APP_ID}}\nDefaultDirName={autopf64}\\{{APP_NAME}}\n'
           'Check: {{{param:x}',
-          {'APP_ID': 'GUID', 'APP_NAME': 'FlClash'},
+          {'APP_ID': 'GUID', 'APP_NAME': 'SampleApp'},
         ),
-        'AppId=GUID\nDefaultDirName={autopf64}\\FlClash\nCheck: {{{param:x}',
+        'AppId=GUID\nDefaultDirName={autopf64}\\SampleApp\nCheck: {{{param:x}',
       );
     });
 
@@ -301,6 +368,10 @@ hooks:
 
       expect(variables['ARCH'], 'arm64');
       expect(variables['APP_VERSION'], '0.9.4+2026111612');
+      expect(variables['APP_NAME'], 'FlClashK');
+      expect(variables['DISPLAY_NAME'], 'FlClash K');
+      expect(variables['EXECUTABLE_NAME'], 'FlClashK.exe');
+      expect(variables['INSTALL_DIR_NAME'], '{autopf64}\\FlClashK');
       expect(
         RegExp(r'\{\{([A-Z_]+)\}\}')
             .allMatches(template)
@@ -337,10 +408,15 @@ hooks:
     },
   );
 
-  test('the AppImage passes launch arguments on and keeps LD_LIBRARY_PATH', () {
-    final appRun = appImageAppRun('FlClash');
+  test('the AppImage runs the configured Linux binary and keeps '
+      'LD_LIBRARY_PATH', () {
+    final context = _context(ReleaseOs.linux);
+    final binary = context.linuxBinaryName;
+    final appRun = appImageAppRun(binary);
 
-    expect(appRun, contains('exec ./FlClash "\$@"'));
+    expect(binary.toLowerCase(), 'flclashk');
+    expect(context.linuxApplicationId, 'io.github.kyndexx.flclashk');
+    expect(appRun, contains('exec ./$binary "\$@"'));
     expect(
       appRun,
       contains(
@@ -359,6 +435,7 @@ hooks:
         '%global debug_package %{nil}\n%global __os_install_post %{nil}\n\n',
       ),
     );
+    expect(spec, contains('\nName: flclashk\n'));
     expect(spec, contains('\nRelease: 2026111612%{?dist}\n'));
     expect(spec, contains('\nBuildArch: aarch64'));
     expect(spec, contains('\n%postun\nupdate-mime-database'));
@@ -374,6 +451,7 @@ hooks:
       files['DEBIAN/postinst'],
       contains('\nln -s /opt/$binary/$binary /usr/bin/$binary\n'),
     );
+    expect(files['DEBIAN/control'], contains('\nPackage: flclashk\n'));
     final postrm = files['DEBIAN/postrm']!;
     expect(postrm, contains('\nrm -f /usr/bin/$binary\n'));
     expect(postrm, isNot(contains('\nrm /usr/bin/')));
@@ -386,12 +464,61 @@ hooks:
 
     expect(
       rpmDesktopEntry(context, context.makeConfig('rpm')),
-      contains(wmClass),
+      allOf(contains(wmClass), contains('\nName=FlClash K\n')),
     );
     expect(
       appImageDesktopEntry(context, context.makeConfig('appimage')),
       contains(wmClass),
     );
+  });
+
+  group('provenance', () {
+    test('records source commits, target and build mode', () {
+      final context = _context(ReleaseOs.android, androidDebug: true);
+      final json = provenanceJson(
+        context,
+        submodules: {
+          'concord': {
+            'url': 'https://github.com/kyndexx/concord-k.git',
+            'commit': 'a' * 40,
+          },
+        },
+        environment: {
+          'GITHUB_REPOSITORY': 'kyndexx/FlClashK',
+          'GITHUB_REF': 'refs/heads/k/stable',
+          'GITHUB_SHA': 'b' * 40,
+        },
+      );
+
+      expect(json['product'], productId);
+      expect(json['filePrefix'], releaseFilePrefix);
+      expect(json['commit'], context.commit);
+      expect(json['buildMode'], 'debug');
+      expect(json['signing'], 'debug-keystore');
+      expect(json['productionSigned'], isFalse);
+      expect(json['submodules'], {
+        'concord': {
+          'url': 'https://github.com/kyndexx/concord-k.git',
+          'commit': 'a' * 40,
+        },
+      });
+      expect(json['ci'], {
+        'github_repository': 'kyndexx/FlClashK',
+        'github_ref': 'refs/heads/k/stable',
+        'github_sha': 'b' * 40,
+      });
+    });
+
+    test('labels desktop production signing honestly', () {
+      expect(signingLabel(_context(ReleaseOs.android)), 'not-verified');
+      expect(
+        signingLabel(_context(ReleaseOs.android, androidDebug: true)),
+        'debug-keystore',
+      );
+      expect(signingLabel(_context(ReleaseOs.macos)), 'ad-hoc');
+      expect(signingLabel(_context(ReleaseOs.windows)), 'unsigned');
+      expect(signingLabel(_context(ReleaseOs.linux)), 'unsigned');
+    });
   });
 
   group('manifest', () {
@@ -434,7 +561,7 @@ hooks:
       );
       final checksums = writeManifest(dir, [entry]);
 
-      expect(checksums, 'FlClash-0.9.4-SHA256SUMS');
+      expect(checksums, '$releaseFilePrefix-0.9.4-SHA256SUMS');
       expect(
         File(p.join(dir, checksums)).readAsStringSync(),
         '${sha256.convert(utf8.encode(entry.name))}  ${entry.name}\n',
@@ -445,7 +572,7 @@ hooks:
       expect(json['checksums'], checksums);
       expect(json['artifacts'], [
         {
-          'name': 'FlClash-0.9.4-linux-amd64.deb',
+          'name': '$releaseFilePrefix-0.9.4-linux-amd64.deb',
           'sha256': entry.sha256,
           'size': entry.name.length,
           'version': '0.9.4',
@@ -472,17 +599,22 @@ hooks:
       final checksums = await mergeManifests([linux, macos], out);
 
       expect(readManifest(out).map((entry) => entry.name), [
-        'FlClash-0.9.4-linux-amd64.deb',
-        'FlClash-0.9.4-macos-arm64.dmg',
+        '$releaseFilePrefix-0.9.4-linux-amd64.deb',
+        '$releaseFilePrefix-0.9.4-macos-arm64.dmg',
       ]);
       expect(
         File(
           p.join(out, checksums),
         ).readAsLinesSync().map((l) => l.split('  ').last),
-        ['FlClash-0.9.4-linux-amd64.deb', 'FlClash-0.9.4-macos-arm64.dmg'],
+        [
+          '$releaseFilePrefix-0.9.4-linux-amd64.deb',
+          '$releaseFilePrefix-0.9.4-macos-arm64.dmg',
+        ],
       );
       expect(
-        File(p.join(out, 'FlClash-0.9.4-macos-arm64.dmg')).existsSync(),
+        File(
+          p.join(out, '$releaseFilePrefix-0.9.4-macos-arm64.dmg'),
+        ).existsSync(),
         isTrue,
       );
     });

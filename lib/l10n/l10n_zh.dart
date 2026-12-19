@@ -2407,11 +2407,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inputProxyGroupName => '输入策略组名称';
 
   @override
-  String get helperCorruptTip => 'Helper 服务不可用，无法启用 TUN 模式，请重新安装 FlClash。';
+  String get helperCorruptTip => 'Helper 服务不可用，无法启用 TUN 模式，请重新安装 FlClash K。';
 
   @override
   String get helperInsecureDirTip =>
-      'Helper 的副本目录（Program Files 下的 FlClashHelperService）可被其他账号修改，无法注册 Helper 服务。请检查该目录的权限后重试。';
+      'Helper 的副本目录（Program Files 下的 FlClashKHelperService）可被其他账号修改，无法注册 Helper 服务。请检查该目录的权限后重试。';
 
   @override
   String get tunAuthorizationFailed => '虚拟网卡授权失败，本次运行不使用虚拟网卡。';
@@ -2421,12 +2421,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String coreBlockedByPolicyTip(Object code) {
-    return 'Windows 拒绝运行 FlClashCore.exe（错误 $code）。智能应用控制、AppLocker 等应用控制策略会拦截未签名程序，请在该策略中放行 FlClash 或关闭策略后重试。';
+    return 'Windows 拒绝运行 FlClashCore.exe（错误 $code）。智能应用控制、AppLocker 等应用控制策略会拦截未签名程序，请在该策略中放行 FlClash K 或关闭策略后重试。';
   }
 
   @override
   String get coreBlockedBySmartAppControlTip =>
-      'Windows 智能应用控制拦截了未签名的 FlClashCore.exe。请打开 Windows 安全中心 → 应用和浏览器控制 → 智能应用控制设置，选择「关闭」后重新启动 FlClash。智能应用控制关闭后无法再开启，除非重装 Windows。';
+      'Windows 智能应用控制拦截了未签名的 FlClashCore.exe。请打开 Windows 安全中心 → 应用和浏览器控制 → 智能应用控制设置，选择「关闭」后重新启动 FlClash K。智能应用控制关闭后无法再开启，除非重装 Windows。';
 
   @override
   String get hideFromList => '从列表中隐藏';
@@ -4530,7 +4530,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateNotVerified => '下载的更新未通过校验。';
 
   @override
-  String get updateRestartTip => 'FlClash 将关闭以安装更新，完成后自动重新打开。';
+  String get updateRestartTip => 'FlClash K 将关闭以安装更新，完成后自动重新打开。';
 
   @override
   String get updateDownloadFailed => '无法下载更新。';

@@ -2529,11 +2529,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get helperCorruptTip =>
-      'Служба Helper недоступна, поэтому TUN-режим включить нельзя. Переустановите FlClash.';
+      'Служба Helper недоступна, поэтому TUN-режим включить нельзя. Переустановите FlClash K.';
 
   @override
   String get helperInsecureDirTip =>
-      'Каталог, в который копируется Helper (FlClashHelperService в Program Files), доступен для изменения другим учётным записям, поэтому службу Helper нельзя зарегистрировать. Проверьте права доступа к этому каталогу и повторите попытку.';
+      'Каталог, в который копируется Helper (FlClashKHelperService в Program Files), доступен для изменения другим учётным записям, поэтому службу Helper нельзя зарегистрировать. Проверьте права доступа к этому каталогу и повторите попытку.';
 
   @override
   String get tunAuthorizationFailed =>
@@ -2544,12 +2544,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String coreBlockedByPolicyTip(Object code) {
-    return 'Windows отказалась запускать FlClashCore.exe (ошибка $code). Политики контроля приложений, такие как Smart App Control или AppLocker, блокируют неподписанные программы; разрешите FlClash в этой политике или отключите её и повторите попытку.';
+    return 'Windows отказалась запускать FlClashCore.exe (ошибка $code). Политики контроля приложений, такие как Smart App Control или AppLocker, блокируют неподписанные программы; разрешите FlClash K в этой политике или отключите её и повторите попытку.';
   }
 
   @override
   String get coreBlockedBySmartAppControlTip =>
-      'Smart App Control в Windows заблокировал неподписанный FlClashCore.exe. Откройте Безопасность Windows → Управление приложениями и браузером → Параметры Smart App Control, выберите «Выкл.» и снова запустите FlClash. Повторно включить Smart App Control без переустановки Windows нельзя.';
+      'Smart App Control в Windows заблокировал неподписанный FlClashCore.exe. Откройте Безопасность Windows → Управление приложениями и браузером → Параметры Smart App Control, выберите «Выкл.» и снова запустите FlClash K. Повторно включить Smart App Control без переустановки Windows нельзя.';
 
   @override
   String get hideFromList => 'Скрыть из списка';
@@ -4783,7 +4783,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get updateRestartTip =>
-      'FlClash закроется для установки обновления и снова откроется после завершения.';
+      'FlClash K закроется для установки обновления и снова откроется после завершения.';
 
   @override
   String get updateDownloadFailed => 'Не удалось загрузить обновление.';

@@ -5,7 +5,11 @@ import 'package:rust_api/rust_api.dart' as rust_api;
 import 'constant.dart';
 import 'print.dart';
 
-const protocolSchemes = ['clash', 'clashmeta', 'flclash'];
+const protocolSchemes = ['flclashk'];
+
+/// Links accepted from manual imports, scans and the local receiver; only
+/// [protocolSchemes] are registered with the system.
+const importProtocolSchemes = ['clash', 'clashmeta', 'flclash', 'flclashk'];
 
 /// A user-level desktop entry that claims the schemes for the running binary,
 /// so an AppImage or a development build is reachable without a packaged
@@ -33,7 +37,7 @@ class LinuxProtocolRegistrationPlan {
   String get desktopEntry => [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=$appName',
+    'Name=$appDisplayName',
     'NoDisplay=true',
     'Exec=$exec',
     'MimeType=${mimeTypes.join(';')};',

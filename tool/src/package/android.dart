@@ -19,27 +19,34 @@ const androidFlutterTargets = {
   ReleaseArch.amd64: 'android-x64',
 };
 
-String flutterApkName(ReleaseArch arch) {
+String flutterApkName(ReleaseArch arch, {bool debug = false}) {
+  final mode = debug ? 'debug' : 'release';
   return arch == ReleaseArch.universal
-      ? 'app-release.apk'
-      : 'app-${androidAbis[arch]}-release.apk';
+      ? 'app-$mode.apk'
+      : 'app-${androidAbis[arch]}-$mode.apk';
 }
 
 TargetPlan planApk(PackageContext context, List<ReleaseArch> arches) {
+  final debug = context.androidDebug;
   final artifacts = [
     for (final arch in arches)
-      PlannedArtifact(name: context.assetName(arch, 'apk'), arch: arch),
+      PlannedArtifact(name: context.androidAssetName(arch), arch: arch),
   ];
   return TargetPlan(
     steps: [
-      Task('copy ${arches.map(flutterApkName).join(', ')} from $apkOutputPath '
-          'into ${context.outputDirectory}', () async {
-        for (final (index, arch) in arches.indexed) {
-          File(
-            context.path('$apkOutputPath/${flutterApkName(arch)}'),
-          ).copySync(context.outputPath(artifacts[index].name));
-        }
-      }),
+      Task(
+        'copy ${arches.map((arch) => flutterApkName(arch, debug: debug)).join(', ')} '
+        'from $apkOutputPath into ${context.outputDirectory}',
+        () async {
+          for (final (index, arch) in arches.indexed) {
+            File(
+              context.path(
+                '$apkOutputPath/${flutterApkName(arch, debug: debug)}',
+              ),
+            ).copySync(context.outputPath(artifacts[index].name));
+          }
+        },
+      ),
     ],
     artifacts: artifacts,
   );

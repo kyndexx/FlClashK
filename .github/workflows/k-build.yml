@@ -1,0 +1,229 @@
+name: FlClashK build
+
+on:
+  workflow_dispatch:
+    inputs:
+      arm_desktop:
+        description: Also build Windows arm64 and Linux arm64 desktop packages
+        type: boolean
+        default: false
+  push:
+    branches:
+      - 'k/stable'
+
+concurrency:
+  group: FlClashK-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+  GO_VERSION: '1.27.3'
+  LLVM_MINGW_VERSION: '20261104'
+  LLVM_MINGW_SHA256: 7d7f8387a8706639b0b47a629d6e23f8b3ef9acce67e9832b8cd4c5bb2816eab
+  NDK_VERSION: r28c
+  CA_BUNDLE: cacert-2026-09-25.pem
+  CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+
+jobs:
+  validate:
+    name: Validate source and contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout without submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+
+      - name: Check submodule configuration and gitlinks
+        run: dart tool/check_k_source.dart config
+
+      - name: Checkout submodules
+        run: git submodule update --init --recursive
+
+      - name: Validate pinned source, generated table and protocol schema
+        run: dart tool/check_k_source.dart all
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Disable native build hooks for contract tests
+        run: yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
+      - name: Validate Core protocol, generated config table and build tooling
+        run: |
+          flutter test --no-pub \
+            test/core/api/contract_test.dart \
+            test/core/api/read_contract_test.dart \
+            test/features/clash_schema_test.dart \
+            test/tool/k_source_test.dart \
+            test/tool/k_workflow_test.dart \
+            test/tool/package_test.dart \
+            test/tool/tsnet_pin_test.dart \
+            test/tool/release_contract_test.dart \
+            test/tool/app_identity_test.dart \
+            test/tool/packaging_config_test.dart
+
+  plan:
+    name: Plan build matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rows: ${{ steps.matrix.outputs.rows }}
+    steps:
+      - name: Select hosted runners
+        id: matrix
+        shell: bash
+        env:
+          INCLUDE_ARM: ${{ github.event_name == 'workflow_dispatch' && inputs.arm_desktop == true }}
+        run: |
+          rows='[
+            {"platform":"android","os":"ubuntu-latest"},
+            {"platform":"windows","os":"windows-2022","arch":"amd64","flutter-channel":"master"},
+            {"platform":"linux","os":"ubuntu-22.04","arch":"amd64"},
+            {"platform":"macos","os":"macos-latest","arch":"arm64"},
+            {"platform":"macos","os":"macos-latest","arch":"amd64"}
+          ]'
+          if [[ "$INCLUDE_ARM" == "true" ]]; then
+            rows="$(jq -c '. + [{"platform":"windows","os":"windows-11-arm","arch":"arm64","flutter-channel":"master"},{"platform":"linux","os":"ubuntu-24.04-arm","arch":"arm64","flutter-channel":"master"}]' <<< "$rows")"
+          fi
+          echo "rows=$(jq -c . <<< "$rows")" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }}${{ matrix.arch && format(' {0}', matrix.arch) || '' }}
+    needs: [validate, plan]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rows) }}
+    steps:
+      - name: Setup Rust (Windows arm64)
+        if: startsWith(matrix.os, 'windows-11-arm')
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://win.rustup.rs/aarch64" -OutFile rustup-init.exe
+          .\rustup-init.exe -y --default-toolchain stable
+          $cargoPath = "$env:USERPROFILE\.cargo\bin"
+          Add-Content $env:GITHUB_PATH $cargoPath
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Enable git long paths (Windows)
+        if: startsWith(matrix.os, 'windows')
+        run: git config --global core.longpaths true
+
+      - name: Install NASM
+        if: startsWith(matrix.os, 'windows') && matrix.arch == 'amd64'
+        shell: bash
+        run: |
+          choco install nasm --no-progress -y > /dev/null
+          echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ matrix.flutter-channel || 'stable' }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Validate pinned source, generated table and protocol schema
+        run: dart tool/check_k_source.dart all
+
+      - name: Setup Xcode
+        if: matrix.platform == 'macos'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+
+      - name: Setup NDK
+        if: matrix.platform == 'android'
+        uses: nttld/setup-ndk@v1
+        id: build-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Setup Java
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        if: matrix.platform == 'android'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Setup llvm-mingw
+        if: startsWith(matrix.os, 'windows-11-arm')
+        shell: pwsh
+        run: |
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-aarch64"
+          $zip = "$env:RUNNER_TEMP\$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:LLVM_MINGW_SHA256) { throw "$name.zip does not match LLVM_MINGW_SHA256" }
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$name\bin"
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\LLVM\bin'
+
+      - name: Get Flutter dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Disable Impeller on Intel macOS
+        if: matrix.platform == 'macos' && matrix.arch == 'amd64'
+        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+
+      - name: Fetch CA certificates
+        shell: bash
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
+      - name: Package
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+        run: dart tool/package.dart ${{ matrix.platform }} ${{ matrix.platform == 'macos' && format('--arch {0}', matrix.arch) || '' }} ${{ matrix.platform == 'android' && '--android-debug' || '' }} -v
+
+      - name: Upload CI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlClashK-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }}${{ matrix.platform == 'android' && '-debug' || '' }}
+          path: ./dist
+          if-no-files-found: error

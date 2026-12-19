@@ -1,8 +1,8 @@
-display_name: FlClash
-package_name: FlClash
+display_name: FlClash K
+package_name: flclashk
 maintainer:
-  name: chen08209
-  email: chen08209@gmail.com
+  name: kyndexx
+  email: kyndexx@users.noreply.github.com
 
 priority: optional
 section: x11
@@ -17,22 +17,20 @@ dependencies:
 # its teardown belongs here; the binary is already gone when postrm runs.
 postuninstall_scripts:
   - 'case "${1:-}" in remove|purge) ;; *) exit 0 ;; esac'
-  - 'systemctl disable --now flclash-helper.service >/dev/null 2>&1 || true'
-  - 'rm -f /etc/systemd/system/flclash-helper.service'
+  - 'systemctl disable --now flclashk-helper.service >/dev/null 2>&1 || true'
+  - 'rm -f /etc/systemd/system/flclashk-helper.service'
   - 'systemctl daemon-reload >/dev/null 2>&1 || true'
 
 supported_mime_type:
-  - x-scheme-handler/clash
-  - x-scheme-handler/clashmeta
-  - x-scheme-handler/flclash
+  - x-scheme-handler/flclashk
 
 keywords:
-  - FlClash
+  - FlClash K
   - Clash
   - Concord
   - Proxy
 
-generic_name: FlClash
+generic_name: FlClash K
 
 categories:
   - Network

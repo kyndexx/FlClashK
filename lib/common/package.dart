@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:package_info_plus/package_info_plus.dart';
 
+/// Subscription servers keep matching the upstream product token.
+const _compatibleUaName = 'FlClash';
+
 extension PackageInfoExtension on PackageInfo {
   String get ua => [
-    '$appName/v$version',
+    '$_compatibleUaName/v$version',
     'clash-verge',
     'Platform/${Platform.operatingSystem}',
   ].join(' ');

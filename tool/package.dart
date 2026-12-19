@@ -6,11 +6,14 @@ import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'check_k_source.dart';
+import 'src/k_source.dart';
 import 'src/package/android.dart';
 import 'src/package/context.dart';
 import 'src/package/linux.dart';
 import 'src/package/macos.dart';
 import 'src/package/manifest.dart';
+import 'src/package/provenance.dart';
 import 'src/package/release_contract.dart';
 import 'src/package/steps.dart';
 import 'src/package/tools.dart';
@@ -54,6 +57,13 @@ ArgParser createPackageArgParser() {
           'HEAD, else a nightly name.',
     )
     ..addOption('out', defaultsTo: 'dist', help: 'Output directory.')
+    ..addFlag(
+      'android-debug',
+      negatable: false,
+      help:
+          'Build debug-signed Android APKs named -debug instead of release '
+          'APKs.',
+    )
     ..addFlag(
       'dry-run',
       negatable: false,
@@ -141,6 +151,7 @@ List<String> flutterBuildArguments(
   return [
     'build',
     if (android) 'apk' else context.os.name,
+    if (android && context.androidDebug) '--debug',
     '--dart-define-from-file=env.json',
     if (android && split.isNotEmpty) ...[
       '--split-per-abi',
@@ -247,6 +258,12 @@ Future<int> _package(ArgResults results) async {
       'allowed: ${host.name}, android',
     );
   }
+  final androidDebug = results['android-debug'] as bool;
+  if (androidDebug && os != ReleaseOs.android) {
+    throw const PackageError(
+      '--android-debug applies only to android packages',
+    );
+  }
   final root = Directory.current.path;
   final skipped = packagesNotBuildingAssets(
     File(p.join(root, 'pubspec.yaml')).readAsStringSync(),
@@ -257,6 +274,18 @@ Future<int> _package(ArgResults results) async {
       '${skipped.join(', ')}; a package built this way would ship whatever is '
       'left in libclash/ and no Rust library. Restore "build_assets: true".',
     );
+  }
+  if (!dryRun) {
+    final failures = [
+      ...sourceFailures(root, checkouts: true),
+      ...validateGeneratedTiers(root),
+      ...validateProtocolSchema(root),
+    ];
+    if (failures.isNotEmpty) {
+      throw PackageError(
+        'FlClash K source validation failed:\n${failures.join('\n')}',
+      );
+    }
   }
 
   final env = results['env'] as String;
@@ -290,6 +319,7 @@ Future<int> _package(ArgResults results) async {
     pubspecVersion: pubspecVersionOf(root),
     description: pubspecDescriptionOf(root),
     outputDirectory: p.absolute(results['out'] as String),
+    androidDebug: androidDebug,
   );
   final verbose = results['verbose'] as bool;
   final plans = [
@@ -313,7 +343,7 @@ Future<int> _package(ArgResults results) async {
     stdout
       ..writeln(
         'version ${context.version}, '
-        'channel $env, commit ${context.commit}'
+        'channel $env, commit ${context.commit}, mode ${context.buildMode}'
         '${resolved.tag == null ? '' : ', tag ${resolved.tag}'}',
       )
       ..writeln()
@@ -324,6 +354,7 @@ Future<int> _package(ArgResults results) async {
     stdout
       ..writeln('  $checksums')
       ..writeln('  $manifestName')
+      ..writeln('  $provenanceName')
       ..writeln()
       ..writeln('Steps:');
     for (final step in steps) {
@@ -339,6 +370,7 @@ Future<int> _package(ArgResults results) async {
     for (final artifact in artifacts) await describeArtifact(context, artifact),
   ];
   writeManifest(context.outputDirectory, entries);
+  writeProvenance(context);
   final staging = Directory(context.stagingPath(''));
   if (staging.existsSync()) staging.deleteSync(recursive: true);
   for (final entry in entries) {
@@ -365,20 +397,19 @@ int _check(List<String> arguments) {
   if (arguments.length != 1) {
     throw const PackageError('check takes one merged directory');
   }
-  final failures = releaseContractFailures(
-    Directory.current.path,
-    arguments.single,
-  );
+  final failures = releaseContractFailures(arguments.single);
   for (final failure in failures) {
     stderr.writeln(failure);
   }
   if (failures.isNotEmpty) {
     throw PackageError(
-      '${arguments.single} lacks ${failures.length} file(s) the site, '
-      'release notes, Homebrew cask or in-app updater look up by name',
+      '${arguments.single} lacks ${failures.length} file(s) the in-app '
+      'updater looks up by name',
     );
   }
-  stdout.writeln('${arguments.single} serves every name it is looked up by');
+  stdout.writeln(
+    '${arguments.single} serves every name the in-app updater looks up by',
+  );
   return 0;
 }
 

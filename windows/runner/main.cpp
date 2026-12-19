@@ -8,16 +8,6 @@
 #include "rust_api.h"
 #include "utils.h"
 
-// The installer and the uninstaller run this after killing the app, whose exit
-// path is what normally turns the system proxy off.
-constexpr char kClearStaleProxyArgument[] = "--clear-stale-proxy";
-
-bool ClearStaleProxy() {
-  const auto clear_stale_proxy =
-      RustApiFunction<bool (*)()>("flclash_clear_stale_proxy");
-  return clear_stale_proxy != nullptr && clear_stale_proxy();
-}
-
 HWND FindRunningWindow() {
   const auto find_running_window =
       RustApiFunction<HWND (*)()>("flclash_find_running_window");
@@ -42,10 +32,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
-  if (std::find(command_line_arguments.begin(), command_line_arguments.end(),
-                kClearStaleProxyArgument) != command_line_arguments.end()) {
-    return ClearStaleProxy() ? EXIT_SUCCESS : EXIT_FAILURE;
-  }
 
   if (HWND running = FindRunningWindow()) {
     ForwardLinks(running);
@@ -70,7 +56,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"FlClash", origin, size)) {
+  if (!window.Create(L"FlClash K", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

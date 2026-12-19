@@ -55,18 +55,20 @@ begin
   end;
 end;
 
-// Another FlClash installation ships processes of the same names, so a name
+// Another installation can ship processes of the same names, so a name
 // alone would also end that installation's.
 procedure KillProcesses;
 var
   AppDir: String;
   ResultCode: Integer;
 begin
-  AppDir := AddBackslash(ExpandConstant('{app}'));
+  AppDir := ExpandConstant('{app}');
+  if (Length(AppDir) > 3) and (Copy(AppDir, Length(AppDir), 1) = '\') then
+    AppDir := Copy(AppDir, 1, Length(AppDir) - 1);
   StringChangeEx(AppDir, '''', '''''', True);
   Exec('powershell.exe',
-    '-NoProfile -NonInteractive -Command "Get-Process -Name FlClash,FlClashCore,FlClashHelperService -ErrorAction SilentlyContinue | ' +
-    'Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force"',
+    '-NoProfile -NonInteractive -Command "Get-Process -Name FlClashK,FlClashCore,FlClashHelperService -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -and [String]::Equals([IO.Path]::GetDirectoryName($_.Path), ''' + AppDir + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
@@ -82,31 +84,16 @@ begin
   end;
 end;
 
-procedure ClearStaleProxy;
-var
-  AppPath: String;
-  ResultCode: Integer;
-begin
-  AppPath := ExpandConstant('{app}\\{{EXECUTABLE_NAME}}');
-  if FileExists(AppPath) then
-  begin
-    if IsUninstaller then
-      Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
-    else
-      ExecAsOriginalUser(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  end;
-end;
-
 function PointsIntoApp(Value: String): Boolean;
 begin
   Result := Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Value)) > 0;
 end;
 
-// The value name is appName, which DISPLAY_NAME follows, and the schemes are
+// The value name is appName, which APP_NAME is, and the scheme is
 // protocolSchemes, both in lib/common.
 function ProtocolSchemes: TArrayOfString;
 begin
-  Result := ['clash', 'clashmeta', 'flclash'];
+  Result := ['flclashk'];
 end;
 
 // Formats match run_value and url_command in plugins/rust_api; the app rewrites
@@ -119,9 +106,9 @@ var
   i: Integer;
 begin
   AppPath := ExpandConstant('{app}\{{EXECUTABLE_NAME}}');
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}', Value) and PointsIntoApp(Value) then
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{APP_NAME}}', Value) and PointsIntoApp(Value) then
   begin
-    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}', AppPath);
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{APP_NAME}}', AppPath);
   end;
 
   Schemes := ProtocolSchemes;
@@ -140,10 +127,10 @@ var
   Value: String;
   i: Integer;
 begin
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}', Value) and PointsIntoApp(Value) then
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{APP_NAME}}', Value) and PointsIntoApp(Value) then
   begin
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}');
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{{DISPLAY_NAME}}');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{APP_NAME}}');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{{APP_NAME}}');
   end;
 
   Schemes := ProtocolSchemes;
@@ -157,7 +144,27 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Dir: String;
+  Parent: String;
 begin
+  // FlClash ships the same helper and Core names, so neither the folder nor any
+  // folder above it may hold the official installation.
+  Dir := ExpandConstant('{app}');
+  if (Length(Dir) > 3) and (Copy(Dir, Length(Dir), 1) = '\') then
+    Dir := Copy(Dir, 1, Length(Dir) - 1);
+  while True do
+  begin
+    if FileExists(AddBackslash(Dir) + 'FlClash.exe') then
+    begin
+      Result := 'The selected folder is inside the official FlClash installation. Choose a separate folder for FlClash K.';
+      Exit;
+    end;
+    Parent := ExtractFileDir(Dir);
+    if (Parent = '') or (Parent = Dir) then
+      Break;
+    Dir := Parent;
+  end;
   WaitForUpdatingApp;
   UnregisterHelperService;
   KillProcesses;
@@ -168,7 +175,6 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    ClearStaleProxy;
     RepointUserRegistrations;
   end;
 end;
@@ -177,7 +183,6 @@ function InitializeUninstall(): Boolean;
 begin
   UnregisterHelperService;
   KillProcesses;
-  ClearStaleProxy;
   Result := True;
 end;
 
@@ -185,10 +190,10 @@ end;
 // windows/runner/Runner.rc.
 procedure RemoveUserData;
 begin
-  DelTree(ExpandConstant('{userappdata}\com.follow\clash'), True, True, True);
-  DelTree(ExpandConstant('{localappdata}\com.follow\clash'), True, True, True);
-  RemoveDir(ExpandConstant('{userappdata}\com.follow'));
-  RemoveDir(ExpandConstant('{localappdata}\com.follow'));
+  DelTree(ExpandConstant('{userappdata}\io.github.kyndexx\FlClashK'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\io.github.kyndexx\FlClashK'), True, True, True);
+  RemoveDir(ExpandConstant('{userappdata}\io.github.kyndexx'));
+  RemoveDir(ExpandConstant('{localappdata}\io.github.kyndexx'));
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

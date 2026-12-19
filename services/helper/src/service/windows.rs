@@ -268,7 +268,7 @@ fn install_copy_of_helper(owner_sid: &str) -> Result<PathBuf> {
 }
 
 fn helper_file_name() -> String {
-    format!("{SERVICE_NAME}.exe")
+    format!("{}.exe", env!("HELPER_FILE_NAME"))
 }
 
 fn installed_dir() -> Result<PathBuf, IoError> {
@@ -525,5 +525,6 @@ mod tests {
     #[test]
     fn registers_under_the_name_the_app_looks_for() {
         assert_eq!(SERVICE_NAME, env!("HELPER_SERVICE_NAME"));
+        assert_eq!(helper_file_name(), "FlClashHelperService.exe");
     }
 }

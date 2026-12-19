@@ -319,7 +319,7 @@ abstract class AppSettingProps with _$AppSettingProps {
     @JsonKey(readValue: _readTabAnimation)
     TabAnimation tabAnimation,
     @Default(true) bool floatingNavigationBar,
-    @Default(true) bool autoCheckUpdate,
+    @Default(false) bool autoCheckUpdate,
     @Default(UpdateChannel.stable) UpdateChannel updateChannel,
     @Default(true)
     @JsonKey(readValue: _readSidebarExpanded)
@@ -472,8 +472,8 @@ extension WindowPropsExt on WindowProps {
 @freezed
 abstract class VpnProps with _$VpnProps {
   const factory VpnProps({
-    @Default(true) bool enable,
-    @Default(true) bool systemProxy,
+    @Default(false) bool enable,
+    @Default(false) bool systemProxy,
     @Default(false) bool ipv6,
     @Default(true) bool allowBypass,
     @Default(false) bool dnsHijacking,
@@ -506,7 +506,7 @@ extension AuthenticationPropsExt on AuthenticationProps {
 @freezed
 abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
-    @Default(true) bool systemProxy,
+    @Default(false) bool systemProxy,
     @Default(defaultBypassDomain) List<String> bypassDomain,
     @Default(false) bool pacMode,
     @Default(defaultPacScript) String pacScript,

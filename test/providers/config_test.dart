@@ -52,10 +52,10 @@ void main() {
   });
 
   group('VpnSetting provider', () {
-    test('default value has enable true', () {
+    test('default values leave the VPN and system proxy off', () {
       final value = container.read(vpnSettingProvider);
-      expect(value.enable, true);
-      expect(value.systemProxy, true);
+      expect(value.enable, false);
+      expect(value.systemProxy, false);
     });
 
     test('can update state', () {
@@ -69,7 +69,7 @@ void main() {
   group('NetworkSetting provider', () {
     test('default values', () {
       final value = container.read(networkSettingProvider);
-      expect(value.systemProxy, true);
+      expect(value.systemProxy, false);
       expect(value.bypassDomain, defaultBypassDomain);
     });
 
@@ -188,8 +188,8 @@ void main() {
       final config = container.read(configProvider);
       expect(config.appSettingProps.onlyStatisticsProxy, false);
       expect(config.windowProps.width, 0);
-      expect(config.vpnProps.enable, true);
-      expect(config.networkProps.systemProxy, true);
+      expect(config.vpnProps.enable, false);
+      expect(config.networkProps.systemProxy, false);
       expect(config.currentProfileId, null);
       expect(config.hotKeyActions, isEmpty);
       expect(config.patchClashConfig, const PatchClashConfig());

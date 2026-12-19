@@ -37,15 +37,31 @@ void main() {
   test('an install-config link reports its url', () async {
     await listen();
 
-    await emit('flclash://install-config?url=https://example.com/a.yaml');
+    await emit('flclashk://install-config?url=https://example.com/a.yaml');
 
     expect(received, ['https://example.com/a.yaml']);
+  });
+
+  test('install-config links keep accepting the legacy schemes', () async {
+    await listen();
+
+    await emit('flclash://install-config?url=https://example.com/a.yaml');
+    await emit('clash://install-config?url=https://example.com/a.yaml');
+    await emit('clashmeta://install-config?url=https://example.com/a.yaml');
+    await emit('flclashk://install-config?url=https://example.com/a.yaml');
+
+    expect(received, [
+      'https://example.com/a.yaml',
+      'https://example.com/a.yaml',
+      'https://example.com/a.yaml',
+      'https://example.com/a.yaml',
+    ]);
   });
 
   test('an install-config link without a url is ignored', () async {
     await listen();
 
-    await emit('flclash://install-config');
+    await emit('flclashk://install-config');
 
     expect(received, isEmpty);
   });
@@ -53,8 +69,8 @@ void main() {
   test('an install-config link with a blank url is ignored', () async {
     await listen();
 
-    await emit('flclash://install-config?url=');
-    await emit('flclash://install-config?url=%20');
+    await emit('flclashk://install-config?url=');
+    await emit('flclashk://install-config?url=%20');
 
     expect(received, isEmpty);
   });
@@ -81,15 +97,15 @@ void main() {
     () async {
       await listen();
 
-      await emit('flclash://install-config?url=file:///etc/passwd');
+      await emit('flclashk://install-config?url=file:///etc/passwd');
       await emit(
-        'flclash://install-config?url=https://example.com/a.yaml%0Aevil',
+        'flclashk://install-config?url=https://example.com/a.yaml%0Aevil',
       );
       await emit(
-        'flclash://install-config?url=${Uri.encodeQueryComponent('ss://abc@1.2.3.4:443\x07#bad')}',
+        'flclashk://install-config?url=${Uri.encodeQueryComponent('ss://abc@1.2.3.4:443\x07#bad')}',
       );
       await emit(
-        'flclash://install-config?url=${Uri.encodeQueryComponent('vless://a@b:443#\u202Ertl')}',
+        'flclashk://install-config?url=${Uri.encodeQueryComponent('vless://a@b:443#\u202Ertl')}',
       );
 
       expect(received, isEmpty);
@@ -99,7 +115,7 @@ void main() {
   test('a link for another host is ignored', () async {
     await listen();
 
-    await emit('flclash://open-profile?url=https://example.com/a.yaml');
+    await emit('flclashk://open-profile?url=https://example.com/a.yaml');
 
     expect(received, isEmpty);
   });
@@ -112,7 +128,7 @@ void main() {
 
     expect(linkManager.subscription, isNot(same(first)));
 
-    await emit('flclash://install-config?url=https://example.com/a.yaml');
+    await emit('flclashk://install-config?url=https://example.com/a.yaml');
 
     expect(received, ['https://example.com/a.yaml']);
   });
@@ -144,13 +160,13 @@ void main() {
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
-        return ['flclash://install-config?url=https://example.com/a.yaml'];
+        return ['flclashk://install-config?url=https://example.com/a.yaml'];
       });
       final uris = <Uri>[];
       final subscription = androidLinks(channel).listen(uris.add);
       await pumpEventQueue();
 
-      await push('flclash://install-config?url=https://example.com/b.yaml');
+      await push('flclashk://install-config?url=https://example.com/b.yaml');
       await pumpEventQueue();
 
       expect(calls, ['takeLinks']);
@@ -167,7 +183,7 @@ void main() {
 
     linkManager.destroy();
     linkManager.destroy();
-    await emit('flclash://install-config?url=https://example.com/a.yaml');
+    await emit('flclashk://install-config?url=https://example.com/a.yaml');
 
     expect(linkManager.subscription, isNull);
     expect(received, isEmpty);
@@ -182,12 +198,13 @@ void main() {
     });
 
     test('unwraps the url of an install-config link for every scheme', () {
-      for (final scheme in ['clash', 'clashmeta', 'flclash']) {
+      for (final scheme in ['clash', 'clashmeta', 'flclash', 'flclashk']) {
         expect(
           profileUrlFromQrCodes([
             '$scheme://install-config?url=https%3A%2F%2Fexample.com%2Fa.yaml',
           ]),
           'https://example.com/a.yaml',
+          reason: scheme,
         );
       }
     });
@@ -201,6 +218,8 @@ void main() {
           'https://',
           'clash://install-config?url=not-a-url',
           'clash://open-profile?url=https://example.com/a.yaml',
+          'flclashk://install-config?url=not-a-url',
+          'flclashk://open-profile?url=https://example.com/a.yaml',
           'other://install-config?url=https://example.com/a.yaml',
         ]),
         isNull,
@@ -218,6 +237,12 @@ void main() {
       expect(
         profileUrlFromQrCodes([
           'clash://install-config?url=${Uri.encodeQueryComponent('ss://abc@1.2.3.4:443#n')}',
+        ]),
+        'ss://abc@1.2.3.4:443#n',
+      );
+      expect(
+        profileUrlFromQrCodes([
+          'flclashk://install-config?url=${Uri.encodeQueryComponent('ss://abc@1.2.3.4:443#n')}',
         ]),
         'ss://abc@1.2.3.4:443#n',
       );

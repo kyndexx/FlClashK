@@ -5,6 +5,8 @@ import 'package:fl_clash/common/path.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 
+import '../helpers/app_paths.dart';
+
 void main() {
   late Directory home;
 
@@ -22,6 +24,12 @@ void main() {
 
   test('SingleInstanceLock is a singleton', () {
     expect(SingleInstanceLock(), same(singleInstanceLock));
+  });
+
+  test('the default lock path sits in the redirected app directory', () async {
+    await useAppPaths(home);
+
+    expect(await appPath.lockFilePath, join(home.path, 'FlClash.lock'));
   });
 
   test(

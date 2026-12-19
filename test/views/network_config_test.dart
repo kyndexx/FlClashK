@@ -28,12 +28,7 @@ class _ToggleCase {
 }
 
 final _toggleCases = <_ToggleCase>[
-  _ToggleCase(
-    'VPN',
-    const VPNItem(),
-    (c) => c.read(vpnSettingProvider).enable,
-    initial: true,
-  ),
+  _ToggleCase('VPN', const VPNItem(), (c) => c.read(vpnSettingProvider).enable),
   _ToggleCase(
     'TUN',
     const TUNItem(),
@@ -49,13 +44,11 @@ final _toggleCases = <_ToggleCase>[
     'vpn system proxy',
     const VpnSystemProxyItem(),
     (c) => c.read(vpnSettingProvider).systemProxy,
-    initial: true,
   ),
   _ToggleCase(
     'system proxy',
     const SystemProxyItem(),
     (c) => c.read(networkSettingProvider).systemProxy,
-    initial: true,
   ),
   _ToggleCase('ipv6', const Ipv6Item(), (c) => c.read(vpnSettingProvider).ipv6),
   _ToggleCase(

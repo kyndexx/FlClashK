@@ -8,6 +8,7 @@ import 'package:fl_clash/plugins/app.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 
 const _pem = '''-----BEGIN CERTIFICATE-----
 MIIBxjCCAW2gAwIBAgIUE7mKNCkR6iuATGzZPqCqjJNFbKswCgYIKoZIzj0EAwIw
@@ -91,7 +92,12 @@ void main() {
   late List<String> written;
 
   setUp(() async {
-    root = await Directory.systemTemp.createTemp('mitm_trust_test');
+    final base = Directory(p.join('.dart_tool', 'mitm_trust_test'));
+    await base.create(recursive: true);
+    root = Directory(
+      p.join(base.path, '${pid}_${DateTime.now().microsecondsSinceEpoch}'),
+    );
+    await root.create();
     processes = _Processes();
     written = [];
   });
@@ -99,7 +105,7 @@ void main() {
   tearDown(() => root.delete(recursive: true));
 
   Future<String> writeTemp(String content) async {
-    final file = File('${root.path}/temp-${written.length}/cert.pem');
+    final file = File(p.join(root.path, 'temp-${written.length}', 'cert.pem'));
     await file.create(recursive: true);
     await file.writeAsString(content);
     written.add(content);
@@ -111,6 +117,18 @@ void main() {
   test('the certificate is hashed from its DER', () {
     expect(mitmSha1Hex(_ca), _sha1);
     expect(mitmSha256Hex(_ca), _sha256);
+  });
+
+  test('the system trust names stay apart from upstream FlClash', () {
+    expect(LinuxMitmTrustStore.nickname, 'FlClash K MITM CA');
+    expect(mitmCertificateFileName, 'FlClash K CA.crt');
+    for (final script in [
+      LinuxMitmTrustStore.installScript,
+      LinuxMitmTrustStore.removeScript,
+    ]) {
+      expect(script, contains('name=flclashk-mitm-ca.crt'));
+      expect(script, isNot(contains('name=flclash-mitm-ca.crt')));
+    }
   });
 
   group('Android', () {
@@ -255,7 +273,7 @@ void main() {
       expect(processes.argumentsOf('/usr/bin/security').single, [
         'verify-cert',
         '-c',
-        '${root.path}/temp-0/cert.pem',
+        p.join(root.path, 'temp-0', 'cert.pem'),
         '-p',
         'ssl',
         '-n',
@@ -311,9 +329,12 @@ void main() {
           'trustRoot',
           '-k',
           '/Users/someone/Library/Keychains/login.keychain-db',
-          '${root.path}/temp-0/cert.pem',
+          p.join(root.path, 'temp-0', 'cert.pem'),
         ]);
-        expect(File('${root.path}/temp-0/cert.pem').existsSync(), isFalse);
+        expect(
+          File(p.join(root.path, 'temp-0', 'cert.pem')).existsSync(),
+          isFalse,
+        );
       },
     );
 
@@ -347,7 +368,7 @@ void main() {
         '-addstore',
         '-user',
         'Root',
-        '${root.path}/temp-0/cert.pem',
+        p.join(root.path, 'temp-0', 'cert.pem'),
       ]);
     });
 
@@ -377,16 +398,22 @@ void main() {
     });
 
     Future<void> touch(String path) async {
-      await File('${root.path}$path').create(recursive: true);
+      final relative = path.replaceFirst(RegExp(r'^[/\\]+'), '');
+      await File(
+        p.join(root.path, p.normalize(relative)),
+      ).create(recursive: true);
     }
 
+    String certutilPath() => p.join(root.path, 'bin', 'certutil');
+
     LinuxMitmTrustStore store({bool certutil = true}) {
-      final bin = Directory('${root.path}/bin')..createSync(recursive: true);
+      final bin = Directory(p.join(root.path, 'bin'))
+        ..createSync(recursive: true);
       if (certutil) {
-        File('${bin.path}/certutil').createSync();
+        File(certutilPath()).createSync();
       }
       return LinuxMitmTrustStore(
-        home: '${root.path}/home',
+        home: p.join(root.path, 'home'),
         searchPath: '/nonexistent:${bin.path}',
         run: processes.run,
         elevate: (command) async {
@@ -399,12 +426,12 @@ void main() {
       );
     }
 
-    String database(String path) => '${root.path}/home$path';
+    String database(String path) => p.join(root.path, 'home', path);
 
     group('removing', () {
       void listDatabases({required bool stays}) {
         var deleted = false;
-        processes.handle('${root.path}/bin/certutil', (arguments) {
+        processes.handle(certutilPath(), (arguments) {
           if (arguments.contains('-D')) {
             deleted = true;
             return ProcessResult(0, 0, '', '');
@@ -423,7 +450,7 @@ void main() {
         expect(await store().remove(_ca), MitmRemoveOutcome.removed);
 
         expect(elevated, [
-          ['/bin/sh', '-c', LinuxMitmTrustStore.removeScript, 'flclash'],
+          ['/bin/sh', '-c', LinuxMitmTrustStore.removeScript, 'flclashk'],
         ]);
       });
 
@@ -458,7 +485,7 @@ void main() {
     });
 
     void listTrust(String flags) {
-      processes.handle('${root.path}/bin/certutil', (arguments) {
+      processes.handle(certutilPath(), (arguments) {
         if (arguments.contains('-a')) {
           return ProcessResult(0, 0, _pem, '');
         }
@@ -488,8 +515,8 @@ void main() {
       expect(check.trust, MitmTrust.ready);
       expect(check.missingStores, isEmpty);
       expect(check.untrustedStores, isEmpty);
-      final db = 'sql:${database('/.pki/nssdb')}';
-      expect(processes.argumentsOf('${root.path}/bin/certutil'), [
+      final db = 'sql:${database(p.join('.pki', 'nssdb'))}';
+      expect(processes.argumentsOf(certutilPath()), [
         ['-d', db, '-L', '-n', LinuxMitmTrustStore.nickname, '-a'],
         ['-d', db, '-L'],
       ]);
@@ -512,10 +539,10 @@ void main() {
 
     test('a browser without the CA leaves it partly trusted', () async {
       files[LinuxMitmTrustStore.bundles.last] = _pem;
-      final profiles = database('/.mozilla/firefox');
-      directories[profiles] = ['$profiles/abc.default-release'];
+      final profiles = database(p.join('.mozilla', 'firefox'));
+      directories[profiles] = [p.join(profiles, 'abc.default-release')];
       await touch('/home/.mozilla/firefox/abc.default-release/cert9.db');
-      processes.stub('${root.path}/bin/certutil', exitCode: 255);
+      processes.stub(certutilPath(), exitCode: 255);
 
       final check = await store().check(_ca, issueLeaf);
 
@@ -547,18 +574,18 @@ void main() {
 
       expect(await store().install(_ca), MitmInstallOutcome.installed);
 
-      final pemPath = '${root.path}/temp-0/cert.pem';
+      final pemPath = p.join(root.path, 'temp-0', 'cert.pem');
       expect(elevated, [
         [
           '/bin/sh',
           '-c',
           LinuxMitmTrustStore.installScript,
-          'flclash',
+          'flclashk',
           pemPath,
         ],
       ]);
-      final db = 'sql:${database('/.pki/nssdb')}';
-      expect(processes.argumentsOf('${root.path}/bin/certutil'), [
+      final db = 'sql:${database(p.join('.pki', 'nssdb'))}';
+      expect(processes.argumentsOf(certutilPath()), [
         ['-d', db, '-D', '-n', LinuxMitmTrustStore.nickname],
         [
           '-d',

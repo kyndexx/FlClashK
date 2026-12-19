@@ -11,30 +11,39 @@ import 'package:flutter/widgets.dart';
 import 'layout.dart';
 import 'system.dart';
 
-/// Subscription servers match it in the User-Agent and the Helper accepts a
-/// Core socket only under a directory of this name.
-const appName = 'FlClash';
+/// The file, directory and registration identifier; user-visible text uses
+/// [appDisplayName]. The Helper accepts a Core socket only under a directory
+/// of this name.
+const appName = 'FlClashK';
+const appDisplayName = 'FlClash K';
+
+/// The platform package identifier; [packageName] stays the source package and
+/// internal channel name.
+const applicationId = 'io.github.kyndexx.flclashk';
 
 /// The status card's glow while su is granted stays off until the card shows
 /// something that needs root again.
 const suAccessGlowShown = false;
 
+/// The Helper executable keeps its file name; its service and registry use
+/// [helperServiceName].
 const appHelperService = 'FlClashHelperService';
+const helperServiceName = 'FlClashKHelperService';
 const coreManifestName = 'manifest.json';
 const browserUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const packageName = 'com.follow.clash';
 final unixSocketPath = _privateSocketPath();
-final windowsPipeName = '\\\\.\\pipe\\FlClashCore_${_randomId()}';
-const helperPort = 47890;
+final windowsPipeName = '\\\\.\\pipe\\FlClashKCore_${_randomId()}';
+const helperPort = 47891;
 const helperServiceKey =
-    'SYSTEM\\CurrentControlSet\\Services\\$appHelperService';
+    'SYSTEM\\CurrentControlSet\\Services\\$helperServiceName';
 const helperPortKey = '$helperServiceKey\\Runtime';
 const helperPortValue = 'Port';
-const helperSocketPath = '/run/flclash/helper.sock';
-const helperUnitName = 'flclash-helper.service';
+const helperSocketPath = '/run/flclashk/helper.sock';
+const helperUnitName = 'flclashk-helper.service';
 const helperUnitPath = '/etc/systemd/system/$helperUnitName';
-const linuxUrlHandlerDesktopId = 'flclash-url-handler.desktop';
+const linuxUrlHandlerDesktopId = 'flclashk-url-handler.desktop';
 const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
 final helperProtocolVersion = Platform.isWindows ? '10' : '7';
 const maxTextScale = 1.4;
@@ -141,7 +150,7 @@ const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const appliedConfigMd5Key = 'applied_config_md5';
 const hostCredentialKey = 'host_credential';
-const repository = 'concord-net/FlClash';
+const repository = 'kyndexx/FlClashK';
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;
 const defaultTestUrl = 'https://www.gstatic.com/generate_204';

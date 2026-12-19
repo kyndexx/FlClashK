@@ -110,7 +110,7 @@ final class HelperClient {
 
   static String _defaultBaseUrl() {
     return Platform.isLinux
-        ? 'http://$appHelperService'
+        ? 'http://$helperServiceName'
         : 'http://$localhost:${_readHelperPort()}';
   }
 
@@ -144,8 +144,8 @@ final class HelperClient {
     );
   }
 
-  /// The Windows service runs from a copy the elevated install made under Program
-  /// Files, named after the service like the Helper names it.
+  /// The Windows service installs its copy under Program Files in the service
+  /// directory, keeping the Helper executable name.
   static String _defaultHelperPath() {
     if (!Platform.isWindows) {
       return _packagedHelper();
@@ -155,7 +155,7 @@ final class HelperClient {
         ? ''
         : _pathContext.join(
             programFiles,
-            appHelperService,
+            helperServiceName,
             '$appHelperService.exe',
           );
   }

@@ -111,13 +111,13 @@ void main() {
     expect(
       updaterAssetNames(_version),
       unorderedEquals([
-        'FlClash-0.9.5-android-arm64.apk',
-        'FlClash-0.9.5-android-armv7.apk',
-        'FlClash-0.9.5-android-amd64.apk',
-        'FlClash-0.9.5-windows-amd64-setup.exe',
-        'FlClash-0.9.5-windows-arm64-setup.exe',
-        'FlClash-0.9.5-macos-arm64.dmg',
-        'FlClash-0.9.5-macos-amd64.dmg',
+        '$releaseFilePrefix-0.9.5-android-arm64.apk',
+        '$releaseFilePrefix-0.9.5-android-armv7.apk',
+        '$releaseFilePrefix-0.9.5-android-amd64.apk',
+        '$releaseFilePrefix-0.9.5-windows-amd64-setup.exe',
+        '$releaseFilePrefix-0.9.5-windows-arm64-setup.exe',
+        '$releaseFilePrefix-0.9.5-macos-arm64.dmg',
+        '$releaseFilePrefix-0.9.5-macos-amd64.dmg',
       ]),
     );
   });
@@ -145,59 +145,54 @@ void main() {
     setUp(() => temp = Directory.systemTemp.createTempSync('release_contract'));
     tearDown(() => temp.deleteSync(recursive: true));
 
-    test('serves every name it is looked up by', () async {
+    test('serves every name the updater looks up', () async {
       await _writeRelease(temp.path);
 
-      expect(releaseContractFailures(Directory.current.path, temp.path), []);
+      expect(releaseContractFailures(temp.path), []);
     });
 
-    test('names each reader of a missing file', () async {
+    test('checks the updater names, not the upstream template names', () async {
       await _writeRelease(temp.path);
-      File(
-        p.join(temp.path, 'FlClash-0.9.5-windows-arm64-setup.exe'),
-      ).deleteSync();
+      const missingName = '$releaseFilePrefix-0.9.5-windows-arm64-setup.exe';
+      File(p.join(temp.path, missingName)).deleteSync();
 
-      const missing = 'FlClash-0.9.5-windows-arm64-setup.exe, which is missing';
-      expect(releaseContractFailures(Directory.current.path, temp.path), [
-        '$siteScript looks for $missing',
-        '$releaseNotesTemplate looks for $missing',
-        'in-app updater looks for $missing',
+      expect(releaseContractFailures(temp.path), [
+        'in-app updater looks for $missingName, which is missing',
       ]);
     });
 
     test('catches a checksum file that misstates an installer', () async {
       await _writeRelease(temp.path);
-      final sums = File(p.join(temp.path, 'FlClash-0.9.5-SHA256SUMS'));
+      final checksums = releaseChecksumsName(_version);
+      const asset = '$releaseFilePrefix-0.9.5-android-arm64.apk';
+      final sums = File(p.join(temp.path, checksums));
       sums.writeAsStringSync(
         sums
             .readAsLinesSync()
             .map((line) {
-              return line.endsWith('android-arm64.apk')
+              return line.endsWith(asset)
                   ? line.replaceRange(0, 64, '0' * 64)
                   : line;
             })
             .join('\n'),
       );
 
-      const failure =
-          'in-app updater finds no matching sha256 for '
-          'FlClash-0.9.5-android-arm64.apk in FlClash-0.9.5-SHA256SUMS';
-      expect(releaseContractFailures(Directory.current.path, temp.path), [
-        failure,
-      ]);
+      final failure =
+          'in-app updater finds no matching sha256 for $asset in $checksums';
+      expect(releaseContractFailures(temp.path), [failure]);
     });
 
-    test('catches an installer left from an earlier run that neither list '
-        'names', () async {
+    test('catches an installer left from an earlier run that the manifest '
+        'omits', () async {
       await _writeRelease(temp.path);
-      const stale = 'FlClash-0.9.5-android-arm64.apk';
+      const stale = '$releaseFilePrefix-0.9.5-android-arm64.apk';
       writeManifest(temp.path, [
         for (final entry in readManifest(temp.path))
           if (entry.name != stale) entry,
       ]);
 
       expect(File(p.join(temp.path, stale)).existsSync(), isTrue);
-      expect(releaseContractFailures(Directory.current.path, temp.path), [
+      expect(releaseContractFailures(temp.path), [
         'in-app updater finds no sha256 for $stale in the manifest',
       ]);
     });

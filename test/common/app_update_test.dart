@@ -7,7 +7,22 @@ import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/app_paths.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory root;
+
+  setUpAll(() async {
+    root = Directory.systemTemp.createTempSync('app_update_test');
+    await useAppPaths(root);
+  });
+
+  tearDownAll(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
   String? nameOn(Abi abi, {required bool replaceable}) {
     final asset = selfUpdateAssetFor(abi, replaceable: replaceable);
     return asset == null ? null : updateAssetName('v0.9.4', asset);
@@ -17,26 +32,26 @@ void main() {
     test('names the APK built for the running ABI', () {
       expect(
         nameOn(Abi.androidArm64, replaceable: false),
-        'FlClash-0.9.4-android-arm64.apk',
+        'FlClashK-0.9.4-android-arm64.apk',
       );
       expect(
         nameOn(Abi.androidArm, replaceable: false),
-        'FlClash-0.9.4-android-armv7.apk',
+        'FlClashK-0.9.4-android-armv7.apk',
       );
       expect(
         nameOn(Abi.androidX64, replaceable: false),
-        'FlClash-0.9.4-android-amd64.apk',
+        'FlClashK-0.9.4-android-amd64.apk',
       );
     });
 
     test('names the Windows installer only for an installed build', () {
       expect(
         nameOn(Abi.windowsX64, replaceable: true),
-        'FlClash-0.9.4-windows-amd64-setup.exe',
+        'FlClashK-0.9.4-windows-amd64-setup.exe',
       );
       expect(
         nameOn(Abi.windowsArm64, replaceable: true),
-        'FlClash-0.9.4-windows-arm64-setup.exe',
+        'FlClashK-0.9.4-windows-arm64-setup.exe',
       );
       expect(nameOn(Abi.windowsX64, replaceable: false), isNull);
     });
@@ -44,11 +59,11 @@ void main() {
     test('names the macOS dmg only for a bundle the updater can replace', () {
       expect(
         nameOn(Abi.macosArm64, replaceable: true),
-        'FlClash-0.9.4-macos-arm64.dmg',
+        'FlClashK-0.9.4-macos-arm64.dmg',
       );
       expect(
         nameOn(Abi.macosX64, replaceable: true),
-        'FlClash-0.9.4-macos-amd64.dmg',
+        'FlClashK-0.9.4-macos-amd64.dmg',
       );
       expect(nameOn(Abi.macosArm64, replaceable: false), isNull);
     });
@@ -65,11 +80,11 @@ void main() {
 
     expect(
       updateAssetName('v0.9.4-pre.1+2', asset),
-      'FlClash-0.9.4-pre.1.2-android-arm64.apk',
+      'FlClashK-0.9.4-pre.1.2-android-arm64.apk',
     );
     expect(
       updateChecksumsName('v0.9.4-pre.1+2'),
-      'FlClash-0.9.4-pre.1.2-SHA256SUMS',
+      'FlClashK-0.9.4-pre.1.2-SHA256SUMS',
     );
   });
 
@@ -83,21 +98,21 @@ void main() {
 
     test('reads the entry sha256sum wrote for a file', () {
       final sums =
-          '$digest  FlClash-0.9.5-android-arm64.apk\n'
-          '${'0' * 64}  FlClash-0.9.5-windows-amd64-setup.exe\n';
+          '$digest  FlClashK-0.9.5-android-arm64.apk\n'
+          '${'0' * 64}  FlClashK-0.9.5-windows-amd64-setup.exe\n';
 
-      expect(releaseChecksum(sums, 'FlClash-0.9.5-android-arm64.apk'), digest);
+      expect(releaseChecksum(sums, 'FlClashK-0.9.5-android-arm64.apk'), digest);
     });
 
     test('accepts the binary marker, upper case and CRLF', () {
-      final sums = '${digest.toUpperCase()} *FlClash.apk\r\n';
+      final sums = '${digest.toUpperCase()} *FlClashK.apk\r\n';
 
-      expect(releaseChecksum(sums, 'FlClash.apk'), digest);
+      expect(releaseChecksum(sums, 'FlClashK.apk'), digest);
     });
 
     test('answers null for a file the listing does not name', () {
-      expect(releaseChecksum('$digest  other.apk\n', 'FlClash.apk'), isNull);
-      expect(releaseChecksum('not a listing', 'FlClash.apk'), isNull);
+      expect(releaseChecksum('$digest  other.apk\n', 'FlClashK.apk'), isNull);
+      expect(releaseChecksum('not a listing', 'FlClashK.apk'), isNull);
     });
   });
 

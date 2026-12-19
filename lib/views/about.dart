@@ -79,12 +79,6 @@ class AboutView extends ConsumerWidget {
           url: 'https://github.com/chen08209/prism_ui',
           label: 'github.com/chen08209/prism_ui',
         ),
-        _buildLinkItem(
-          leading: buildLeading(AppGlyphs.send),
-          title: 'Telegram',
-          url: 'https://t.me/FlClash',
-          label: 't.me/FlClash',
-        ),
       ],
     );
   }
@@ -251,7 +245,7 @@ class _AboutHero extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            appName,
+            appDisplayName,
             style: AppTextStyle.title2.of(context, emphasized: true),
           ),
           const SizedBox(height: 10),

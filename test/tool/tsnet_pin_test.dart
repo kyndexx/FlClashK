@@ -60,7 +60,7 @@ void main() {
         (
           os: ReleaseOs.macos,
           bundle:
-              'build/macos/Build/Products/Release/FlClash.app/Contents/MacOS',
+              'build/macos/Build/Products/Release/FlClashK.app/Contents/MacOS',
           core: 'FlClashCore',
           library: 'libconcord_tsnet.dylib',
         ),

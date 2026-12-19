@@ -53,7 +53,7 @@ use tokio::sync::Semaphore;
     all(feature = "windows-service", target_os = "windows"),
     target_os = "linux"
 )))]
-const LISTEN_PORT: u16 = 47890;
+const LISTEN_PORT: u16 = 47891;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -653,10 +653,10 @@ mod tests {
     use std::io;
 
     #[cfg(not(target_os = "linux"))]
-    const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\FlClashCore_0123456789abcdef0123456789abcdef";
+    const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\FlClashKCore_0123456789abcdef0123456789abcdef";
     #[cfg(target_os = "linux")]
     const ALLOWED_CORE_ADDRESS: &str =
-        "/run/user/1000/FlClash/0123456789abcdef0123456789abcdef.sock";
+        "/run/user/1000/FlClashK/0123456789abcdef0123456789abcdef.sock";
 
     async fn response_bytes(response: HttpResponse) -> Bytes {
         response.into_body().collect().await.unwrap().to_bytes()
@@ -933,9 +933,9 @@ mod tests {
             let dir = {
                 let run_dir = PathBuf::from(format!("/run/user/{uid}"));
                 if run_dir.is_dir() {
-                    run_dir.join("FlClash")
+                    run_dir.join("FlClashK")
                 } else {
-                    PathBuf::from("/tmp/FlClash")
+                    PathBuf::from("/tmp/FlClashK")
                 }
             };
             std::fs::create_dir_all(&dir).expect("create Core socket directory");
@@ -1104,7 +1104,7 @@ mod tests {
             for (header, value) in [
                 ("origin", "https://attacker.test"),
                 ("origin", "null"),
-                ("host", "attacker.test:47890"),
+                ("host", "attacker.test:47891"),
             ] {
                 let response =
                     handle_request(build_request(method, path, &[(header, value)], None)).await;
@@ -1116,8 +1116,8 @@ mod tests {
             }
         }
         for host in [
-            "127.0.0.1:47890",
-            "localhost:47890",
+            "127.0.0.1:47891",
+            "localhost:47891",
             env!("HELPER_SERVICE_NAME"),
         ] {
             let response =
@@ -1498,7 +1498,7 @@ mod tests {
             for (header, value) in [
                 ("Origin", "https://attacker.test"),
                 ("Origin", "null"),
-                ("Host", "attacker.test:47890"),
+                ("Host", "attacker.test:47891"),
                 ("Host", "127.0.0.1.evil.test"),
             ] {
                 let host_line = if header == "Host" {

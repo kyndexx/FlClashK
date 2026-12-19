@@ -186,7 +186,7 @@ void main() {
       expect(restored.openLogs, false);
       expect(restored.closeConnections, true);
       expect(restored.tabAnimation, TabAnimation.fade);
-      expect(restored.autoCheckUpdate, true);
+      expect(restored.autoCheckUpdate, false);
       expect(restored.sidebarExpanded, true);
       expect(restored.minimizeOnExit, true);
       expect(restored.restoreStrategy, RestoreStrategy.compatible);
@@ -550,8 +550,8 @@ void main() {
   group('VpnProps JSON round-trip', () {
     test('default values', () {
       const props = VpnProps();
-      expect(props.enable, true);
-      expect(props.systemProxy, true);
+      expect(props.enable, false);
+      expect(props.systemProxy, false);
       expect(props.ipv6, false);
       expect(props.allowBypass, true);
       expect(props.dnsHijacking, false);
@@ -560,7 +560,7 @@ void main() {
 
     test('fromJson handles null', () {
       final props = VpnProps.fromJson(null);
-      expect(props.enable, true);
+      expect(props.enable, false);
     });
 
     test('round-trip with custom values', () {
@@ -584,7 +584,7 @@ void main() {
   group('NetworkProps JSON round-trip', () {
     test('default values', () {
       const props = NetworkProps();
-      expect(props.systemProxy, true);
+      expect(props.systemProxy, false);
       expect(props.bypassDomain, defaultBypassDomain);
       expect(props.bypassPrivateRoute, true);
       expect(props.appendSystemDns, false);
@@ -784,6 +784,7 @@ void main() {
     test('defaults match Clash patch defaults', () {
       const config = PatchClashConfig();
 
+      expect(defaultMixedPort, 17890);
       expect(config.mixedPort, defaultMixedPort);
       expect(config.allowLan, false);
       expect(config.mode, Mode.rule);
@@ -1313,9 +1314,28 @@ void main() {
       const config = Config(themeProps: ThemeProps());
       final restored = roundTrip(() => config.toJson(), Config.fromJson);
       expect(restored.currentProfileId, null);
+      expect(restored.networkProps.systemProxy, false);
+      expect(restored.vpnProps.enable, false);
+      expect(restored.hotKeyActions, isEmpty);
+    });
+
+    test('saved network switches survive the new defaults', () {
+      final restored = Config.realFromJson({
+        'themeProps': const ThemeProps().toJson(),
+        'appSettingProps': const AppSettingProps(
+          autoCheckUpdate: true,
+          autoLaunch: true,
+        ).toJson(),
+        'networkProps': const NetworkProps(systemProxy: true).toJson(),
+        'vpnProps': const VpnProps(enable: true, systemProxy: true).toJson(),
+        'patchClashConfig': const PatchClashConfig(mixedPort: 7890).toJson(),
+      });
+      expect(restored.patchClashConfig.mixedPort, 7890);
+      expect(restored.appSettingProps.autoCheckUpdate, true);
+      expect(restored.appSettingProps.autoLaunch, true);
       expect(restored.networkProps.systemProxy, true);
       expect(restored.vpnProps.enable, true);
-      expect(restored.hotKeyActions, isEmpty);
+      expect(restored.vpnProps.systemProxy, true);
     });
 
     test('a legacy bypass-private route mode drops the routes it ignored', () {

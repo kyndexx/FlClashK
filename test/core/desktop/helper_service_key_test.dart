@@ -18,7 +18,8 @@ void main() {
     };
 
     expect(names, {
-      'HELPER_SERVICE_NAME': appHelperService,
+      'HELPER_SERVICE_NAME': helperServiceName,
+      'HELPER_FILE_NAME': appHelperService,
       'HELPER_PORT_KEY': helperPortKey,
       'HELPER_PORT_VALUE': helperPortValue,
       'HELPER_UNIT_PATH': helperUnitPath,
@@ -28,6 +29,9 @@ void main() {
       helperServiceKey,
       'SYSTEM\\CurrentControlSet\\Services\\${names['HELPER_SERVICE_NAME']}',
     );
+    expect(helperPort, 47891);
+    expect(helperSocketPath, '/run/flclashk/helper.sock');
+    expect(helperUnitName, 'flclashk-helper.service');
   });
 
   group('every delivery step reads the names the hook publishes', () {
@@ -73,7 +77,7 @@ void main() {
           'set(core_manifest_file \\"\\\${core_set_dir}/$manifest\\")',
         ],
         'windows/packaging/exe/inno_setup.iss': [
-          '-Name FlClash,$coreFileName,$appHelperService -ErrorAction',
+          '-Name FlClashK,$coreFileName,$appHelperService -ErrorAction',
           "ExpandConstant('{app}\\\\$exe')",
         ],
       }.entries) {

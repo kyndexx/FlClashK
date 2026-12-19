@@ -17,6 +17,7 @@ class PackageContext {
     required this.pubspecVersion,
     required this.description,
     required this.outputDirectory,
+    this.androidDebug = false,
   });
 
   final String root;
@@ -30,6 +31,9 @@ class PackageContext {
   final String pubspecVersion;
   final String description;
   final String outputDirectory;
+  final bool androidDebug;
+
+  String get buildMode => androidDebug ? 'debug' : 'release';
 
   String get buildName => pubspecVersion.split('+').first;
 
@@ -49,6 +53,12 @@ class PackageContext {
       form: form,
       extension: extension,
     );
+  }
+
+  String androidAssetName(ReleaseArch arch) {
+    final name = assetName(arch, 'apk');
+    if (!androidDebug) return name;
+    return '${p.basenameWithoutExtension(name)}-debug.apk';
   }
 
   Map<String, dynamic> makeConfig(String format) {

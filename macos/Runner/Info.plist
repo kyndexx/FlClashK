@@ -29,9 +29,7 @@
 			<string></string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>clash</string>
-				<string>clashmeta</string>
-				<string>flclash</string>
+				<string>flclashk</string>
 			</array>
 		</dict>
 	</array>
@@ -46,6 +44,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>$(PRODUCT_NAME) needs location access to detect WiFi network name for connectivity features.</string>
+	<string>$(INFOPLIST_KEY_CFBundleDisplayName) needs location access to detect WiFi network name for connectivity features.</string>
 </dict>
 </plist>

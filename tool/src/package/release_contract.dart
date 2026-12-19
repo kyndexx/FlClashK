@@ -11,15 +11,14 @@ const siteScript = 'site/assets/app.js';
 const releaseNotesTemplate = '.github/release_template.md';
 const homebrewCaskTemplate = '.github/homebrew_cask_template.rb';
 
-typedef ReleaseLookup = ({String reader, String name});
-
 const _desktopArches = ['amd64', 'arm64'];
+const _upstreamReleasePrefix = 'FlClash';
+const _upstreamSiteNaming = r'`FlClash-${release.version}-${id}`';
 
 List<String> siteAssetNames(String script, String version) {
-  const naming = r'`FlClash-${release.version}-${id}`';
-  if (!script.contains(naming)) {
+  if (!script.contains(_upstreamSiteNaming)) {
     throw const PackageError(
-      '$siteScript no longer builds names as $naming; '
+      '$siteScript no longer builds names as $_upstreamSiteNaming; '
       'teach tool/src/package/release_contract.dart its new form',
     );
   }
@@ -36,7 +35,7 @@ List<String> siteAssetNames(String script, String version) {
   return [
     for (final id in ids)
       for (final expanded in _expandArch(id, r'${goArch(arch)}'))
-        'FlClash-$version-$expanded',
+        '$_upstreamReleasePrefix-$version-$expanded',
   ];
 }
 
@@ -87,30 +86,9 @@ List<String> updaterAssetNames(String version) {
   ];
 }
 
-List<ReleaseLookup> releaseLookups(String root, String version) {
-  String read(String relative) =>
-      File(p.join(root, relative)).readAsStringSync();
-  return [
-    for (final name in siteAssetNames(read(siteScript), version))
-      (reader: siteScript, name: name),
-    for (final name in releaseNotesAssetNames(
-      read(releaseNotesTemplate),
-      version,
-    ))
-      (reader: releaseNotesTemplate, name: name),
-    for (final name in homebrewAssetNames(read(homebrewCaskTemplate), version))
-      (reader: homebrewCaskTemplate, name: name),
-    for (final name in [
-      ...updaterAssetNames(version),
-      releaseChecksumsName(version),
-    ])
-      (reader: 'in-app updater', name: name),
-  ];
-}
-
-/// Every lookup the release gathered in [directory] would fail, as one line
-/// each; empty when the release serves them all.
-List<String> releaseContractFailures(String root, String directory) {
+/// Every lookup the FlClash K updater makes in [directory] would fail, as one
+/// line each; empty when the release serves them all.
+List<String> releaseContractFailures(String directory) {
   final entries = readManifest(directory);
   final versions = {for (final entry in entries) entry.version};
   if (versions.length != 1) {
@@ -121,16 +99,18 @@ List<String> releaseContractFailures(String root, String directory) {
     for (final file in Directory(directory).listSync().whereType<File>())
       p.basename(file.path),
   };
-  final failures = [
-    for (final lookup in releaseLookups(root, version))
-      if (!present.contains(lookup.name))
-        '${lookup.reader} looks for ${lookup.name}, which is missing',
-  ];
+  final assets = updaterAssetNames(version);
   final checksums = releaseChecksumsName(version);
+  final failures = <String>[];
+  for (final name in [...assets, checksums]) {
+    if (!present.contains(name)) {
+      failures.add('in-app updater looks for $name, which is missing');
+    }
+  }
   if (!present.contains(checksums)) return failures;
   final sums = File(p.join(directory, checksums)).readAsStringSync();
   final digests = {for (final entry in entries) entry.name: entry.sha256};
-  for (final name in updaterAssetNames(version)) {
+  for (final name in assets) {
     if (!present.contains(name)) continue;
     final digest = digests[name];
     if (digest == null) {
