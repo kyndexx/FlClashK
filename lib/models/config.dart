@@ -707,7 +707,7 @@ abstract class Config with _$Config {
         json,
       );
 
-  factory Config.realFromJson(Map<String, Object?>? json) {
+  factory Config.realFromJson(Map<String, Object?>? json, {bool? isAndroid}) {
     if (json == null) {
       return Config(
         themeProps: defaultThemeProps,
@@ -716,6 +716,7 @@ abstract class Config with _$Config {
           dashboardWidgets: platformDefaultDashboardWidgets,
         ),
         networkProps: NetworkProps(bypassDomain: platformDefaultBypassDomain),
+        vpnProps: VpnProps(enable: isAndroid ?? system.isAndroid),
       );
     }
     return Config.fromJson(json);

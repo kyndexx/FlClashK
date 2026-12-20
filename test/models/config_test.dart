@@ -1269,6 +1269,47 @@ void main() {
 
       expect(config.vpnProps, const VpnProps(dnsHijacking: true, ipv6: true));
     });
+
+    test('a fresh config turns the VPN on only on Android', () {
+      final android = Config.realFromJson(null, isAndroid: true);
+      expect(android.vpnProps.enable, true);
+      expect(android.vpnProps.systemProxy, false);
+
+      final desktop = Config.realFromJson(null, isAndroid: false);
+      expect(desktop.vpnProps.enable, false);
+      expect(desktop.vpnProps.systemProxy, false);
+
+      expect(Config.realFromJson(null).vpnProps.enable, Platform.isAndroid);
+    });
+
+    test('stored configs without a saved VPN switch keep the VPN off', () {
+      for (final saved in [
+        {'themeProps': const ThemeProps().toJson()},
+        {
+          'themeProps': const ThemeProps().toJson(),
+          'vpnProps': <String, Object?>{},
+        },
+      ]) {
+        final config = Config.realFromJson(saved, isAndroid: true);
+        expect(config.vpnProps.enable, false);
+        expect(config.vpnProps.systemProxy, false);
+      }
+      expect(VpnProps.fromJson(const <String, Object?>{}).enable, false);
+      expect(VpnProps.fromJson(null).enable, false);
+    });
+
+    test('an explicit false stays off on Android', () {
+      final config = Config.realFromJson({
+        'themeProps': const ThemeProps().toJson(),
+        'vpnProps': {'enable': false, 'systemProxy': false},
+      }, isAndroid: true);
+      expect(config.vpnProps.enable, false);
+      expect(config.vpnProps.systemProxy, false);
+
+      final restored = roundTrip(() => config.toJson(), Config.fromJson);
+      expect(restored.vpnProps.enable, false);
+      expect(restored.vpnProps.systemProxy, false);
+    });
   });
 
   group('Config composite serialization', () {

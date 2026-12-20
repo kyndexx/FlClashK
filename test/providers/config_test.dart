@@ -265,5 +265,19 @@ void main() {
         false,
       );
     });
+
+    test(
+      'a fresh Android config carries the VPN default into the providers',
+      () {
+        final config = Config.realFromJson(null, isAndroid: true);
+        final overrideContainer = ProviderContainer(
+          overrides: buildConfigOverrides(config),
+        );
+        addTearDown(overrideContainer.dispose);
+
+        expect(overrideContainer.read(vpnSettingProvider).enable, true);
+        expect(overrideContainer.read(vpnSettingProvider).systemProxy, false);
+      },
+    );
   });
 }
